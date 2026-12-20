@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  fetchMe,
+  login as loginRequest,
+  register as registerRequest,
+} from "../api/auth";
+import {
+  clearSession,
+  getStoredUser,
+  hasSession,
+  saveSession,
+  saveUser,
+} from "../api/session";
+import { AuthContext } from "./auth-context";
+
+export default function AuthProvider({ children }) {
+  const [user, setUser] = useState(() => getStoredUser());
+  const [loading, setLoading] = useState(() => hasSession());
+
+  useEffect(() => {
+    if (!hasSession()) return;
+
+    let cancelled = false;
+
+    fetchMe()
+      .then((me) => {
+        if (!cancelled) {
+          saveUser(me);
+          setUser(me);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          clearSession();
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const login = useCallback(async (email, password) => {
+    const session = await loginRequest(email, password);
+    saveSession(session);
+    setUser(session.user);
+    return session.user;
+  }, []);
+
+  const register = useCallback(async (payload) => {
+    return await registerRequest(payload);
+  }, []);
+
+  const logout = useCallback(() => {
+    clearSession();
+    setUser(null);
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      isAuthenticated: Boolean(user),
+      isGestionnaire: user?.role === "GESTIONNAIRE",
+      login,
+      register,
+      logout,
+    }),
+    [user, loading, login, register, logout]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
