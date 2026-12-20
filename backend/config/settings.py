@@ -126,6 +126,9 @@ INSTALLED_APPS = [
     "reservations",
 ]
 
+# Modèle utilisateur personnalisé (e-mail comme identifiant, rôles DZ-Cowork).
+AUTH_USER_MODEL = "accounts.User"
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
