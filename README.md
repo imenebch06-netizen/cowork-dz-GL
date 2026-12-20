@@ -28,7 +28,7 @@ et de gérer les réservations selon le rôle de l'utilisateur.
 | Documentation API (Swagger) | À venir |
 | API déployée                | À venir |
 | Application déployée        | À venir |
-| Suivi du projet             | À venir |
+| Suivi du projet (Kanban)    | [Tableau Kanban](https://github.com/users/imenebch06-netizen/projects/1) |
 
 ## Installation locale
 
