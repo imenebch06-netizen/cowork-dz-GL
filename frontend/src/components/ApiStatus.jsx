@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RefreshCw, WifiOff } from "lucide-react";
 import { checkHealth } from "../api/health";
 
 const RETRY_DELAYS_MS = [2000, 5000, 10000];
@@ -40,7 +41,7 @@ export default function ApiStatus() {
 
   if (status === "checking") {
     return (
-      <p className="bg-slate-100 px-4 py-2 text-center text-sm text-slate-600">
+      <p className="bg-slate-50/80 px-4 py-2 text-center text-xs font-medium text-slate-500">
         Vérification de l'API…
       </p>
     );
@@ -50,24 +51,26 @@ export default function ApiStatus() {
 
   return (
     <div
-      className="flex flex-wrap items-center justify-center gap-3 bg-amber-100 px-4 py-2 text-center text-sm text-amber-900"
+      className="alert alert-warning mx-auto my-2 max-w-5xl items-center"
       role="alert"
     >
-      <span>
-        L'API est lente à démarrer (démarrage à froid de Render). Vos requêtes
+      <WifiOff size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span className="flex-1">
+        L'API est lente à démarrer (démarrage à froid de Render) : vos requêtes
         peuvent prendre quelques secondes.
       </span>
       {willRetry ? (
-        <span className="font-medium">Nouvel essai automatique en course…</span>
+        <span className="badge badge-warning">Nouvel essai en cours…</span>
       ) : (
         <button
           type="button"
-          className="rounded border border-amber-700 px-2 py-0.5 font-medium hover:bg-amber-200"
+          className="btn btn-secondary"
           onClick={() => {
             setStatus("checking");
             setAttempt(0);
           }}
         >
+          <RefreshCw size={15} aria-hidden="true" />
           Réessayer
         </button>
       )}

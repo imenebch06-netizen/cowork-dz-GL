@@ -5,10 +5,10 @@ export default function Spinner({ label = "Chargement…", className = "" }) {
       role="status"
     >
       <span
-        className="size-8 animate-spin rounded-full border-4 border-slate-200 border-t-blue-600"
+        className="size-8 animate-spin rounded-full border-[3px] border-slate-200 border-t-brand-600 border-r-brand-500"
         aria-hidden="true"
       />
-      <span className="text-sm text-slate-600">{label}</span>
+      <span className="text-sm font-medium text-slate-600">{label}</span>
     </div>
   );
 }

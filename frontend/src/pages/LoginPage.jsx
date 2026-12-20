@@ -1,3 +1,4 @@
+import { AlertCircle, KeyRound, LogIn, Mail } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { getApiErrorMessage, getFieldErrors } from "../api/errors";
@@ -5,7 +6,7 @@ import Spinner from "../components/Spinner";
 import { useAuth } from "../context/auth-context";
 
 export default function LoginPage() {
-  const { login, isGestionnaire } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -39,99 +40,112 @@ export default function LoginPage() {
 
   return (
     <div className="mx-auto max-w-md">
-      <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-xl font-bold text-slate-900">Connexion</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Accédez à votre compte DZ-Cowork.
-        </p>
-
-        {notice && (
-          <p
-            className="mt-4 rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800"
-            role="status"
-          >
-            {notice}
+      <div className="card overflow-hidden">
+        <div className="bg-brand-gradient px-6 py-5 text-white">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-white/20 ring-1 ring-white/30">
+            <LogIn size={18} aria-hidden="true" />
+          </span>
+          <h1 className="mt-3 font-display text-xl font-extrabold">
+            Bon retour parmi nous
+          </h1>
+          <p className="text-sm text-white/85">
+            Connectez-vous pour retrouver vos réservations.
           </p>
-        )}
+        </div>
 
-        {error && (
-          <p
-            className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-            role="alert"
-          >
-            {error}
+        <div className="p-6">
+          {notice && (
+            <div className="alert alert-success mb-4" role="status">
+              {notice}
+            </div>
+          )}
+
+          {error && (
+            <div className="alert alert-error mb-4" role="alert">
+              <AlertCircle
+                size={16}
+                className="mt-0.5 shrink-0"
+                aria-hidden="true"
+              />
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="email" className="label">
+                Adresse e-mail
+              </label>
+              <div className="relative">
+                <Mail
+                  size={16}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  placeholder="vous@univ.dz"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className="input pl-9"
+                />
+              </div>
+              {fieldErrors.email && (
+                <p className="field-error">{fieldErrors.email}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="password" className="label">
+                Mot de passe
+              </label>
+              <div className="relative">
+                <KeyRound
+                  size={16}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="input pl-9"
+                />
+              </div>
+              {fieldErrors.password && (
+                <p className="field-error">{fieldErrors.password}</p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={pending}
+              className="btn btn-primary btn-block"
+            >
+              {pending ? "Connexion en cours…" : "Se connecter"}
+            </button>
+
+            {pending && <Spinner label="Connexion…" className="py-4" />}
+          </form>
+
+          <p className="mt-5 text-center text-sm text-slate-600">
+            Pas encore de compte ?{" "}
+            <Link
+              to="/register"
+              className="font-semibold text-brand-600 hover:text-brand-700"
+            >
+              S'inscrire
+            </Link>
           </p>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div>
-            <label
-              htmlFor="email"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Adresse e-mail
-            </label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-            />
-            {fieldErrors.email && (
-              <p className="mt-1 text-sm text-red-600">{fieldErrors.email}</p>
-            )}
-          </div>
-
-          <div>
-            <label
-              htmlFor="password"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Mot de passe
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-            />
-            {fieldErrors.password && (
-              <p className="mt-1 text-sm text-red-600">
-                {fieldErrors.password}
-              </p>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={pending}
-            className="flex w-full items-center justify-center rounded bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-60"
-          >
-            {pending ? "Connexion en cours…" : "Se connecter"}
-          </button>
-
-          {pending && <Spinner label="Connexion…" />}
-        </form>
-
-        <p className="mt-4 text-center text-sm text-slate-600">
-          Pas encore de compte ?{" "}
-          <Link to="/register" className="font-medium text-blue-700">
-            S'inscrire
-          </Link>
-        </p>
+        </div>
       </div>
-
-      {isGestionnaire && (
-        <p className="mt-3 text-center text-xs text-slate-500">
-          Vous êtes connecté en tant que gestionnaire.
-        </p>
-      )}
     </div>
   );
 }
