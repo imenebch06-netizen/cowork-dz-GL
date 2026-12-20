@@ -1,8 +1,5 @@
 # DOC-01 — Diagramme de cas d'utilisation (Salles, Disponibilités & Fériés)
 
-> Brouillon Jour 2 — à valider par l'équipe avant la fin de la semaine 1.
-> Référence ticket à compléter avant merge : `Closes #<ID>`.
-
 ```mermaid
 flowchart LR
     Visiteur["Visiteur / Étudiant"]
