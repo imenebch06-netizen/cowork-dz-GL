@@ -19,6 +19,7 @@ from accounts.permissions import (
     get_current_user,
     require_role,
 )
+from salles.models import Salle
 
 pytestmark = pytest.mark.django_db
 
@@ -491,3 +492,266 @@ def test_owner_fields_can_be_overridden_by_view(gestionnaire, autre_etudiant):
 
     request.user = autre_etudiant
     assert permission.has_object_permission(request, view, objet) is False
+
+
+# CRUD des utilisateurs (réservé au personnel d'administration)
+
+USERS_URL = "/api/utilisateurs/"
+
+
+@pytest.fixture
+def staff():
+    """Un membre du personnel non superutilisateur."""
+    return User.objects.create_user(
+        email="staff@example.dz",
+        password=STRONG_PASSWORD,
+        nom="Admin",
+        prenom="Sam",
+        role=RoleUtilisateur.GESTIONNAIRE,
+        is_staff=True,
+    )
+
+
+@pytest.fixture
+def superuser():
+    """Un superutilisateur."""
+    return User.objects.create_superuser(
+        email="root@example.dz",
+        password=STRONG_PASSWORD,
+        nom="Root",
+        prenom="Super",
+    )
+
+
+@pytest.fixture
+def client_staff(api_client, staff):
+    """Client DRF authentifié en tant que staff."""
+    api_client.force_authenticate(staff)
+    return api_client
+
+
+@pytest.fixture
+def client_superuser(api_client, superuser):
+    """Client DRF authentifié en tant que superutilisateur."""
+    api_client.force_authenticate(superuser)
+    return api_client
+
+
+def user_payload(**overrides):
+    """Construit un corps de création d'utilisateur valide et surchargeable."""
+    payload = {
+        "email": "nouveau@example.dz",
+        "password": STRONG_PASSWORD,
+        "nom": "Nouveau",
+        "prenom": "Compte",
+        "role": RoleUtilisateur.ETUDIANT,
+        "is_active": True,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_users_list_requires_authentication(api_client):
+    response = api_client.get(USERS_URL)
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.parametrize(
+    "role", [RoleUtilisateur.ETUDIANT, RoleUtilisateur.GESTIONNAIRE]
+)
+def test_users_list_forbidden_without_staff(api_client, etudiant, gestionnaire, role):
+    user = etudiant if role == RoleUtilisateur.ETUDIANT else gestionnaire
+    api_client.force_authenticate(user)
+
+    response = api_client.get(USERS_URL)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_staff_can_list_users(client_staff, etudiant, gestionnaire):
+    response = client_staff.get(USERS_URL)
+
+    assert response.status_code == status.HTTP_200_OK
+    emails = [item["email"] for item in response.json()]
+    assert etudiant.email in emails
+    assert gestionnaire.email in emails
+    assert "password" not in response.json()[0]
+    assert "is_staff" in response.json()[0]
+
+
+def test_staff_can_create_user_with_argon2_password(client_staff):
+    response = client_staff.post(USERS_URL, user_payload(), format="json")
+
+    assert response.status_code == status.HTTP_201_CREATED
+    data = response.json()
+    assert data["email"] == "nouveau@example.dz"
+    assert data["role"] == RoleUtilisateur.ETUDIANT
+    assert "password" not in data
+
+    user = User.objects.get(email="nouveau@example.dz")
+    assert user.check_password(STRONG_PASSWORD)
+    assert user.password.startswith("argon2")
+    assert user.is_active is True
+
+
+def test_create_user_rejects_case_insensitive_duplicate_email(client_staff, etudiant):
+    response = client_staff.post(
+        USERS_URL,
+        user_payload(email="ETUDIANT@Example.DZ"),
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "email" in response.json()
+    assert User.objects.count() == 2
+
+
+def test_create_user_rejects_weak_password(client_staff):
+    response = client_staff.post(
+        USERS_URL, user_payload(password="12345678"), format="json"
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "password" in response.json()
+    assert not User.objects.filter(email="nouveau@example.dz").exists()
+
+
+def test_create_user_requires_password(client_staff):
+    payload = user_payload()
+    payload.pop("password")
+
+    response = client_staff.post(USERS_URL, payload, format="json")
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "password" in response.json()
+
+
+def test_staff_can_update_role_and_deactivate_user(client_staff, etudiant):
+    response = client_staff.patch(
+        f"{USERS_URL}{etudiant.id}/",
+        {"role": RoleUtilisateur.GESTIONNAIRE, "is_active": False},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    etudiant.refresh_from_db()
+    assert etudiant.role == RoleUtilisateur.GESTIONNAIRE
+    assert etudiant.is_active is False
+
+
+def test_staff_can_reset_user_password(client_staff, etudiant):
+    new_password = "NouveauMotDePasse!2026"
+
+    response = client_staff.patch(
+        f"{USERS_URL}{etudiant.id}/",
+        {"password": new_password},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    etudiant.refresh_from_db()
+    assert etudiant.check_password(new_password)
+    assert etudiant.check_password(STRONG_PASSWORD) is False
+    assert etudiant.password.startswith("argon2")
+
+
+def test_staff_cannot_modify_superuser(client_staff, superuser):
+    response = client_staff.patch(
+        f"{USERS_URL}{superuser.id}/",
+        {"nom": "Pirate"},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    superuser.refresh_from_db()
+    assert superuser.nom == "Root"
+
+
+def test_superuser_can_modify_another_superuser(client_superuser, superuser):
+    autre = User.objects.create_superuser(
+        email="autre.root@example.dz",
+        password=STRONG_PASSWORD,
+        nom="Autre",
+        prenom="Root",
+    )
+
+    response = client_superuser.patch(
+        f"{USERS_URL}{autre.id}/",
+        {"nom": "Modifie"},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    autre.refresh_from_db()
+    assert autre.nom == "Modifie"
+
+
+def test_cannot_deactivate_own_account(client_superuser, superuser):
+    response = client_superuser.patch(
+        f"{USERS_URL}{superuser.id}/",
+        {"is_active": False},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "detail" in response.json()
+
+
+def test_cannot_delete_own_account(client_superuser, superuser):
+    response = client_superuser.delete(f"{USERS_URL}{superuser.id}/")
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert User.objects.filter(pk=superuser.pk).exists()
+
+
+def test_staff_can_delete_user(client_staff, etudiant):
+    response = client_staff.delete(f"{USERS_URL}{etudiant.id}/")
+
+    assert response.status_code == status.HTTP_204_NO_CONTENT
+    assert not User.objects.filter(pk=etudiant.pk).exists()
+
+
+def test_staff_cannot_delete_superuser(client_staff, superuser):
+    response = client_staff.delete(f"{USERS_URL}{superuser.id}/")
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert User.objects.filter(pk=superuser.pk).exists()
+
+
+def test_delete_user_with_salles_returns_conflict(client_staff, gestionnaire):
+    Salle.objects.create(
+        proprietaire=gestionnaire,
+        nom="Salle occupée",
+        capacite=4,
+        tarif_horaire="500.00",
+    )
+
+    response = client_staff.delete(f"{USERS_URL}{gestionnaire.id}/")
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert "désactivez-le" in response.json()["detail"]
+    assert User.objects.filter(pk=gestionnaire.pk).exists()
+
+
+def test_staff_flag_is_not_writable_via_api(client_staff, etudiant):
+    response = client_staff.patch(
+        f"{USERS_URL}{etudiant.id}/",
+        {"is_staff": True, "is_superuser": True},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    etudiant.refresh_from_db()
+    assert etudiant.is_staff is False
+    assert etudiant.is_superuser is False
+
+
+def test_users_list_can_filter_by_role_and_search(client_staff, etudiant, gestionnaire):
+    by_role = client_staff.get(f"{USERS_URL}?role=ETUDIANT")
+    assert by_role.status_code == status.HTTP_200_OK
+    assert [item["email"] for item in by_role.json()] == [etudiant.email]
+
+    by_search = client_staff.get(f"{USERS_URL}?search=amine")
+    assert by_search.status_code == status.HTTP_200_OK
+    assert [item["email"] for item in by_search.json()] == [etudiant.email]

@@ -38,6 +38,18 @@ def require_role(*roles):
 IsGestionnaire = require_role(RoleUtilisateur.GESTIONNAIRE)
 
 
+class IsStaff(BasePermission):
+    """Réserve l'accès au personnel autorisé (is_staff ou superutilisateur)."""
+
+    message = "Cette action est réservée au personnel d'administration."
+
+    def has_permission(self, request, view):
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            return False
+        return bool(user.is_staff or user.is_superuser)
+
+
 class IsOwner(BasePermission):
     """Exige que l'utilisateur authentifié soit propriétaire de l'objet.
 

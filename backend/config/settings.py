@@ -288,6 +288,13 @@ SPECTACULAR_SETTINGS = {
             "description": "Catalogue des équipements, en lecture seule.",
         },
         {
+            "name": "Utilisateurs",
+            "description": (
+                "Gestion des comptes (liste, création, modification, "
+                "suppression), réservée au personnel d'administration."
+            ),
+        },
+        {
             "name": "Santé",
             "description": "Sonde de disponibilité de l'API.",
         },
