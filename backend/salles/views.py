@@ -3,6 +3,7 @@
 from django.db import IntegrityError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import generics, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
@@ -40,7 +41,71 @@ class EquipementViewSet(ReadOnlyModelViewSet):
     serializer_class = EquipementSerializer
     permission_classes = [AllowAny]
 
+    @extend_schema(tags=["Équipements"], summary="Lister les équipements")
+    def list(self, request, *args, **kwargs):
+        return super().list(request, *args, **kwargs)
 
+    @extend_schema(tags=["Équipements"], summary="Consulter un équipement")
+    def retrieve(self, request, *args, **kwargs):
+        return super().retrieve(request, *args, **kwargs)
+
+
+@extend_schema_view(
+    list=extend_schema(
+        tags=["Salles"],
+        summary="Lister les salles visibles",
+        description=(
+            "Le public ne voit que les salles actives. Un gestionnaire voit en "
+            "plus ses propres salles inactives."
+        ),
+    ),
+    create=extend_schema(
+        tags=["Salles"],
+        summary="Créer une salle",
+        description=(
+            "Réservé aux gestionnaires : le propriétaire est l'utilisateur " "connecté."
+        ),
+        responses={
+            201: SalleSerializer,
+            400: OpenApiResponse(description="Données invalides."),
+            401: OpenApiResponse(description="Authentification requise."),
+            403: OpenApiResponse(description="Rôle gestionnaire requis."),
+        },
+    ),
+    retrieve=extend_schema(tags=["Salles"], summary="Consulter une salle"),
+    update=extend_schema(
+        tags=["Salles"],
+        summary="Remplacer une salle",
+        responses={
+            200: SalleSerializer,
+            400: OpenApiResponse(description="Données invalides."),
+            401: OpenApiResponse(description="Authentification requise."),
+            403: OpenApiResponse(description="Propriétaire de la salle requis."),
+            404: OpenApiResponse(description="Salle introuvable."),
+        },
+    ),
+    partial_update=extend_schema(
+        tags=["Salles"],
+        summary="Modifier partiellement une salle",
+        responses={
+            200: SalleSerializer,
+            400: OpenApiResponse(description="Données invalides."),
+            401: OpenApiResponse(description="Authentification requise."),
+            403: OpenApiResponse(description="Propriétaire de la salle requis."),
+            404: OpenApiResponse(description="Salle introuvable."),
+        },
+    ),
+    destroy=extend_schema(
+        tags=["Salles"],
+        summary="Supprimer une salle",
+        responses={
+            204: OpenApiResponse(description="Salle supprimée."),
+            401: OpenApiResponse(description="Authentification requise."),
+            403: OpenApiResponse(description="Propriétaire de la salle requis."),
+            404: OpenApiResponse(description="Salle introuvable."),
+        },
+    ),
+)
 class SalleViewSet(viewsets.ModelViewSet):
     """CRUD des salles avec règles de propriété et de visibilité."""
 
@@ -53,6 +118,19 @@ class SalleViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(proprietaire=self.request.user)
 
+    @extend_schema(
+        tags=["Salles"],
+        summary="Lister mes salles",
+        description=(
+            "Salles actives et inactives du gestionnaire connecté, y compris "
+            "celles qui ne sont pas publiées."
+        ),
+        responses={
+            200: SalleSerializer(many=True),
+            401: OpenApiResponse(description="Authentification requise."),
+            403: OpenApiResponse(description="Rôle gestionnaire requis."),
+        },
+    )
     @action(
         detail=False,
         methods=["get"],
@@ -74,6 +152,24 @@ class SalleViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
 
+@extend_schema_view(
+    get=extend_schema(tags=["Salles"], summary="Lister les images d'une salle"),
+    post=extend_schema(
+        tags=["Salles"],
+        summary="Ajouter une image à une salle",
+        description=(
+            "Réservé au propriétaire de la salle. Une seule image peut être "
+            "principale par salle."
+        ),
+        responses={
+            201: ImageSalleSerializer,
+            400: OpenApiResponse(description="Données invalides."),
+            401: OpenApiResponse(description="Authentification requise."),
+            403: OpenApiResponse(description="Propriétaire de la salle requis."),
+            404: OpenApiResponse(description="Salle introuvable."),
+        },
+    ),
+)
 class ImageSalleListCreateView(generics.ListCreateAPIView):
     """Liste et ajoute des images pour une salle."""
 
@@ -110,6 +206,41 @@ class ImageSalleListCreateView(generics.ListCreateAPIView):
             ) from exc
 
 
+@extend_schema_view(
+    get=extend_schema(tags=["Salles"], summary="Consulter une image de salle"),
+    put=extend_schema(
+        tags=["Salles"],
+        summary="Remplacer une image de salle",
+        responses={
+            200: ImageSalleSerializer,
+            400: OpenApiResponse(description="Données invalides."),
+            401: OpenApiResponse(description="Authentification requise."),
+            403: OpenApiResponse(description="Propriétaire de la salle requis."),
+            404: OpenApiResponse(description="Image introuvable."),
+        },
+    ),
+    patch=extend_schema(
+        tags=["Salles"],
+        summary="Modifier partiellement une image de salle",
+        responses={
+            200: ImageSalleSerializer,
+            400: OpenApiResponse(description="Données invalides."),
+            401: OpenApiResponse(description="Authentification requise."),
+            403: OpenApiResponse(description="Propriétaire de la salle requis."),
+            404: OpenApiResponse(description="Image introuvable."),
+        },
+    ),
+    delete=extend_schema(
+        tags=["Salles"],
+        summary="Supprimer une image de salle",
+        responses={
+            204: OpenApiResponse(description="Image supprimée."),
+            401: OpenApiResponse(description="Authentification requise."),
+            403: OpenApiResponse(description="Propriétaire de la salle requis."),
+            404: OpenApiResponse(description="Image introuvable."),
+        },
+    ),
+)
 class ImageSalleDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Consulte, modifie ou supprime une image de salle."""
 
