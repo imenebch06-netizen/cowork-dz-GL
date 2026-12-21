@@ -13,9 +13,43 @@ function prefersReducedMotion() {
   return (
     typeof window === "undefined" ||
     typeof window.matchMedia !== "function" ||
-    typeof IntersectionObserver === "undefined" ||
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
+}
+
+/* ── Filet de sécurité anti « scroll trop rapide » ─────────────────────
+   Un seul couple d'écouteurs partagé pour tous les blocs encore masqués :
+   un bloc est révélé dès qu'il est entré dans l'écran OU qu'il l'a déjà
+   dépassé. Contrairement à un IntersectionObserver isolé, les sauts
+   violents, les ancres et la position de scroll restaurée au chargement
+   ne laissent donc aucun bloc bloqué à opacity 0. */
+const pending = new Map(); // nœud → fonction de révélation
+let listening = false;
+
+function sweep() {
+  const limit = (window.innerHeight || 0) * 0.98;
+
+  for (const [node, show] of Array.from(pending)) {
+    if (node.getBoundingClientRect().top < limit) {
+      pending.delete(node);
+      show();
+    }
+  }
+
+  if (pending.size === 0) stopListening();
+}
+
+function startListening() {
+  if (listening) return;
+  listening = true;
+  window.addEventListener("scroll", sweep, { passive: true });
+  window.addEventListener("resize", sweep);
+}
+
+function stopListening() {
+  listening = false;
+  window.removeEventListener("scroll", sweep);
+  window.removeEventListener("resize", sweep);
 }
 
 /**
@@ -43,19 +77,16 @@ export default function Reveal({
     const node = ref.current;
     if (!node || shown) return undefined;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) setShown(true);
-        });
-      },
-      // Déclenche légèrement avant l'entrée dans l'écran, et sur une zone
-      // agrandie pour résister aux scrolls très rapides.
-      { threshold: 0, rootMargin: "0px 0px 20% 0px" }
-    );
+    pending.set(node, () => setShown(true));
+    startListening();
+    // Révèle immédiatement ce qui est déjà à l'écran (ou au-dessus,
+    // par exemple après une position de scroll restaurée).
+    sweep();
 
-    observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      pending.delete(node);
+      if (pending.size === 0) stopListening();
+    };
   }, [shown]);
 
   return (
