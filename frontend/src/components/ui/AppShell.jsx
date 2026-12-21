@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/auth-context";
 import Badge from "./Badge";
 import ColdStartBanner from "./ColdStartBanner";
+import SiteFooter from "./SiteFooter";
 
 function navClass({ isActive }) {
   return [
@@ -111,14 +112,7 @@ export default function AppShell() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-line bg-canvas-soft">
-        <div className="mx-auto flex max-w-[var(--dz-container)] flex-wrap items-center justify-between gap-3 px-5 py-6 text-xs text-muted">
-          <span className="font-semibold text-ink">DZ‑Cowork</span>
-          <span>
-            Plateforme de gestion et de réservation de salles — Algérie
-          </span>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

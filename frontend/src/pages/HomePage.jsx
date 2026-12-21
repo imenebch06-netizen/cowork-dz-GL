@@ -2,6 +2,7 @@ import {
   ArrowRight,
   Building2,
   CalendarCheck,
+  Check,
   Clock3,
   Search,
   ShieldCheck,
@@ -11,16 +12,10 @@ import Badge from "../components/ui/Badge";
 import { ButtonLink } from "../components/ui/Button";
 import Card from "../components/ui/Card";
 import PageHeader from "../components/ui/PageHeader";
+import Photo from "../components/ui/Photo";
 import { useAuth } from "../context/auth-context";
 
-const FEATURES = [
-  {
-    icon: Search,
-    title: "Catalogue & recherche",
-    description:
-      "Filtrez les salles par capacité, équipements et créneau disponible (US-07, US-08).",
-    available: false,
-  },
+const SERVICES = [
   {
     icon: CalendarCheck,
     title: "Réservation instantanée",
@@ -35,7 +30,7 @@ const FEATURES = [
       "Publiez vos salles, suivez les réservations et gérez vos tarifs (US-02, US-10, US-16).",
     available: true,
     to: "/gestion",
-    roles: "GESTIONNAIRE",
+    role: "GESTIONNAIRE",
   },
 ];
 
@@ -58,19 +53,33 @@ const STEPS = [
   },
 ];
 
+function AvailabilityCard() {
+  return (
+    <div className="absolute bottom-3 left-3 rounded-card border border-line bg-surface px-4 py-3 shadow-raised lg:-bottom-5 lg:left-5">
+      <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-subtle">
+        Prochaine disponibilité
+      </p>
+      <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-ink">
+        <Clock3 size={14} className="text-sand-deep" aria-hidden="true" />
+        Aujourd'hui · 14:00 – 16:00
+      </p>
+    </div>
+  );
+}
+
 export default function HomePage() {
   const { isAuthenticated, isGestionnaire, user } = useAuth();
 
   return (
-    <div className="space-y-16">
-      {/* Hero */}
-      <section className="grid items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
-        <div>
+    <div className="space-y-16 sm:space-y-20">
+      {/* ── Hero : image gauche · texte · image droite ─────────────── */}
+      <section className="grid grid-cols-2 gap-4 lg:grid-cols-[0.75fr_1.55fr_0.75fr] lg:items-center lg:gap-8">
+        <div className="order-1 col-span-2 lg:order-2 lg:col-span-1">
           <Badge variant="sand" className="uppercase tracking-[0.14em]">
             Salles d'étude & de travail · Algérie
           </Badge>
 
-          <h1 className="mt-6 text-[2.25rem] font-bold leading-[1.08] tracking-tight text-ink sm:text-[3rem]">
+          <h1 className="mt-6 text-[2.125rem] font-bold leading-[1.08] tracking-tight text-ink sm:text-[2.75rem] lg:text-[3rem]">
             Réservez votre salle
             <br />
             d'étude en{" "}
@@ -119,102 +128,132 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Bloc visuel */}
-        <div className="relative">
-          <div className="relative overflow-hidden rounded-panel border border-line bg-sand-soft p-8">
-            <span
-              className="absolute -right-10 -top-10 size-40 rounded-full bg-sand/25"
-              aria-hidden="true"
-            />
-            <span
-              className="absolute -bottom-16 -left-8 size-44 rounded-full bg-white/50"
-              aria-hidden="true"
-            />
-            <div className="relative">
-              <div className="flex size-14 items-center justify-center rounded-card bg-ink text-white">
-                <Building2 size={24} aria-hidden="true" />
-              </div>
-              <p className="mt-6 font-display text-lg font-semibold leading-snug text-ink">
-                Des salles calmes, équipées et disponibles près de vous.
-              </p>
-              <ul className="mt-5 space-y-2.5 text-sm text-ink/70">
-                <li className="flex items-center gap-2.5">
-                  <span className="size-1.5 rounded-full bg-sand-deep" />
-                  Wi‑Fi, tableaux et prises électriques
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <span className="size-1.5 rounded-full bg-sand-deep" />
-                  Créneaux de 1 h à la journée
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <span className="size-1.5 rounded-full bg-sand-deep" />
-                  Tarif étudiant transparent
-                </li>
-              </ul>
-            </div>
-          </div>
+        <div className="relative order-2 lg:order-1">
+          <Photo
+            src="/img/hero-left.jpg"
+            alt="Étudiante travaillant au calme dans une salle d'étude"
+            label="Salle d'étude"
+            priority
+            className="aspect-[4/3] rounded-panel border border-line lg:aspect-[3/4]"
+          />
+        </div>
 
-          <div className="absolute -bottom-5 left-6 rounded-card border border-line bg-surface px-4 py-3 shadow-raised">
-            <p className="text-[0.6875rem] uppercase tracking-[0.14em] text-subtle">
-              Prochaine disponibilité
-            </p>
-            <p className="mt-0.5 flex items-center gap-2 text-sm font-semibold text-ink">
-              <Clock3 size={14} className="text-sand-deep" aria-hidden="true" />
-              Aujourd'hui · 14:00 – 16:00
-            </p>
-          </div>
+        <div className="relative order-3">
+          <Photo
+            src="/img/hero-right.jpg"
+            alt="Salle de conférence prête pour une réunion"
+            label="Salle de conférence"
+            priority
+            className="aspect-[4/3] rounded-panel border border-line lg:aspect-[3/4]"
+          />
+          <AvailabilityCard />
         </div>
       </section>
 
-      {/* Fonctionnalités */}
+      {/* ── Services : grande carte photo + deux cartes ────────────── */}
       <section>
         <PageHeader
-          eyebrow="La plateforme"
+          eyebrow="Nos services"
           title="Tout ce qu'il faut pour étudier au calme"
           description="Un parcours simple pour les étudiants, des outils concrets pour les gestionnaires."
         />
 
-        <div className="grid gap-5 md:grid-cols-3">
-          {FEATURES.map((feature) => {
-            const allowed =
-              !feature.roles ||
-              (feature.roles === "GESTIONNAIRE" && isGestionnaire);
-            const open = feature.available && allowed;
-            const Icon = feature.icon;
+        <div className="grid gap-5 lg:grid-cols-3">
+          {/* Carte phare, photo en fond + voile sombre */}
+          <article
+            className="relative flex min-h-[20rem] flex-col justify-end overflow-hidden rounded-panel border border-line bg-ink p-7 text-white lg:col-span-2 lg:min-h-[24rem]"
+            style={{
+              backgroundImage:
+                "linear-gradient(180deg, rgba(21,19,15,0.10) 0%, rgba(21,19,15,0.55) 55%, rgba(21,19,15,0.92) 100%), url('/img/services-bg.jpg')",
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+            }}
+          >
+            <span className="absolute right-5 top-5 rounded-full border border-white/25 bg-black/25 px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-white/85 backdrop-blur">
+              Bientôt disponible
+            </span>
 
-            const content = (
-              <Card interactive className="h-full">
-                <span className="flex size-11 items-center justify-center rounded-card border border-line bg-canvas-soft text-ink">
-                  <Icon size={19} aria-hidden="true" />
-                </span>
-                <h3 className="mt-4 font-display text-base font-semibold text-ink">
-                  {feature.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
-                  {feature.description}
-                </p>
-                <p
-                  className={`mt-5 text-sm font-semibold ${
-                    open ? "text-ink" : "text-subtle"
-                  }`}
+            <span className="flex size-12 items-center justify-center rounded-card border border-white/20 bg-white/10 text-white backdrop-blur">
+              <Search size={20} aria-hidden="true" />
+            </span>
+
+            <h3 className="mt-5 font-display text-xl font-bold text-white sm:text-2xl">
+              Catalogue &amp; recherche de salles
+            </h3>
+            <p className="mt-2.5 max-w-md text-sm leading-relaxed text-white/75">
+              Filtrez par capacité, équipements, localisation et créneau
+              disponible : la bonne salle en trois critères (US-07, US-08).
+            </p>
+
+            <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-white/85">
+              {["Capacité", "Équipements", "Créneaux"].map((criterion) => (
+                <li key={criterion} className="flex items-center gap-2">
+                  <Check size={14} className="text-sand" aria-hidden="true" />
+                  {criterion}
+                </li>
+              ))}
+            </ul>
+          </article>
+
+          {/* Deux cartes empilées */}
+          <div className="grid gap-5">
+            {SERVICES.map((service) => {
+              const allowed = !service.role || isGestionnaire;
+              const open = service.available && allowed;
+              const Icon = service.icon;
+
+              const body = (
+                <Card interactive className="h-full">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="flex size-11 items-center justify-center rounded-card border border-line bg-canvas-soft text-ink">
+                      <Icon size={19} aria-hidden="true" />
+                    </span>
+                    <Badge variant={open ? "success" : "neutral"}>
+                      {open ? "Disponible" : "Bientôt"}
+                    </Badge>
+                  </div>
+                  <h3 className="mt-4 font-display text-base font-semibold text-ink">
+                    {service.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">
+                    {service.description}
+                  </p>
+                  <p
+                    className={`mt-5 flex items-center gap-1.5 text-sm font-semibold ${
+                      open ? "text-ink" : "text-subtle"
+                    }`}
+                  >
+                    {open ? "Ouvrir" : "En développement"}
+                    {open && (
+                      <ArrowRight
+                        size={15}
+                        aria-hidden="true"
+                        className="transition group-hover:translate-x-1"
+                      />
+                    )}
+                  </p>
+                </Card>
+              );
+
+              return open ? (
+                <Link
+                  key={service.title}
+                  to={service.to}
+                  className="group block"
                 >
-                  {open ? "Ouvrir →" : "Bientôt disponible"}
-                </p>
-              </Card>
-            );
-
-            return open ? (
-              <Link key={feature.title} to={feature.to} className="block">
-                {content}
-              </Link>
-            ) : (
-              <div key={feature.title}>{content}</div>
-            );
-          })}
+                  {body}
+                </Link>
+              ) : (
+                <div key={service.title} className="group">
+                  {body}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* Étapes */}
+      {/* ── Étapes ─────────────────────────────────────────────────── */}
       <section className="rounded-panel border border-line bg-surface p-7 sm:p-10">
         <div className="grid gap-8 sm:grid-cols-3">
           {STEPS.map((step, index) => {
