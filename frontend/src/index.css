@@ -1,19 +1,81 @@
 @import "tailwindcss";
+@import "./styles/tokens.css";
+
+/* Thème StayScape : les tokens de styles/tokens.css deviennent des
+   utilitaires Tailwind (bg-canvas, text-ink, border-line, rounded-card…). */
+@theme inline {
+  --color-canvas: var(--dz-canvas);
+  --color-canvas-soft: var(--dz-canvas-soft);
+  --color-surface: var(--dz-surface);
+
+  --color-ink: var(--dz-ink);
+  --color-ink-soft: var(--dz-ink-soft);
+  --color-body: var(--dz-text);
+  --color-muted: var(--dz-text-muted);
+  --color-subtle: var(--dz-text-subtle);
+
+  --color-line: var(--dz-line);
+  --color-line-strong: var(--dz-line-strong);
+
+  --color-sand: var(--dz-sand);
+  --color-sand-soft: var(--dz-sand-soft);
+  --color-sand-deep: var(--dz-sand-deep);
+
+  --color-success: var(--dz-success);
+  --color-success-soft: var(--dz-success-soft);
+  --color-warning: var(--dz-warning);
+  --color-warning-soft: var(--dz-warning-soft);
+  --color-danger: var(--dz-danger);
+  --color-danger-soft: var(--dz-danger-soft);
+  --color-info: var(--dz-info);
+  --color-info-soft: var(--dz-info-soft);
+
+  --font-sans: var(--dz-font-sans);
+  --font-display: var(--dz-font-display);
+
+  --radius-card: var(--dz-radius-card);
+  --radius-panel: var(--dz-radius-panel);
+  --radius-control: var(--dz-radius-control);
+
+  --shadow-card: var(--dz-shadow-card);
+  --shadow-raised: var(--dz-shadow-raised);
+  --shadow-float: var(--dz-shadow-float);
+}
 
 @layer base {
   html {
-    font-family: system-ui, "Segoe UI", Roboto, sans-serif;
-  }
-
-  body {
-    min-height: 100vh;
-    background-color: #f8fafc;
-    color: #0f172a;
+    font-family: var(--dz-font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
+  body {
+    min-height: 100vh;
+    color: var(--dz-text);
+    background-color: var(--dz-canvas);
+  }
+
   #root {
     min-height: 100vh;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--dz-font-display);
+    letter-spacing: var(--dz-tracking-display);
+    color: var(--dz-ink);
+  }
+
+  ::selection {
+    background-color: var(--dz-sand-soft);
+    color: var(--dz-ink);
+  }
+
+  input,
+  select,
+  textarea {
+    font: inherit;
   }
 }
