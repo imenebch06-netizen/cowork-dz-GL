@@ -79,3 +79,59 @@
     font: inherit;
   }
 }
+
+/* ── Animations de la page d'accueil ─────────────────────────────────
+   Le flottement (.anim-float) vit sur un enfant du composant Parallax,
+   pour ne pas écraser son transform lié au scroll. */
+@keyframes dz-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -12px, 0);
+  }
+}
+
+@keyframes dz-marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@layer utilities {
+  .anim-float {
+    animation: dz-float 7s ease-in-out infinite;
+  }
+
+  .anim-float-slow {
+    animation: dz-float 9s ease-in-out infinite;
+  }
+
+  .anim-marquee {
+    animation: dz-marquee 55s linear infinite;
+  }
+
+  .anim-marquee-reverse {
+    animation: dz-marquee 65s linear infinite reverse;
+  }
+}
+
+/* Accessibilité : pas d'animation pour les utilisateurs qui le demandent. */
+@media (prefers-reduced-motion: reduce) {
+  .anim-float,
+  .anim-float-slow,
+  .anim-marquee,
+  .anim-marquee-reverse {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
