@@ -7,6 +7,7 @@ import AccessDeniedPage from "./pages/AccessDeniedPage";
 import EspaceGestionPage from "./pages/gestion/EspaceGestionPage";
 import GestionReservationsPage from "./pages/gestion/GestionReservationsPage";
 import GestionSallesPage from "./pages/gestion/GestionSallesPage";
+import GestionUtilisateursPage from "./pages/gestion/GestionUtilisateursPage";
 import HomePage from "./pages/HomePage";
 import LoginPage from "./pages/LoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
@@ -50,6 +51,14 @@ function App() {
                   element={
                     <RoleRoute roles={GESTIONNAIRE}>
                       <GestionReservationsPage />
+                    </RoleRoute>
+                  }
+                />
+                <Route
+                  path="/gestion/utilisateurs"
+                  element={
+                    <RoleRoute roles={GESTIONNAIRE} staff>
+                      <GestionUtilisateursPage />
                     </RoleRoute>
                   }
                 />

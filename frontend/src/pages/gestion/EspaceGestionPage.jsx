@@ -1,4 +1,4 @@
-import { ArrowRight, Building2, CalendarCheck } from "lucide-react";
+import { ArrowRight, Building2, CalendarCheck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import Alert from "../../components/ui/Alert";
 import Card from "../../components/ui/Card";
@@ -18,10 +18,18 @@ const MANAGEMENT_LINKS = [
     title: "Réservations",
     description: "Suivre et traiter les réservations de vos salles (US-16).",
   },
+  {
+    to: "/gestion/utilisateurs",
+    icon: Users,
+    title: "Utilisateurs",
+    description: "Créer, modifier, désactiver ou supprimer les comptes.",
+    staffOnly: true,
+  },
 ];
 
 export default function EspaceGestionPage() {
-  const { user } = useAuth();
+  const { user, isStaff } = useAuth();
+  const liens = MANAGEMENT_LINKS.filter((item) => !item.staffOnly || isStaff);
 
   return (
     <div>
@@ -37,7 +45,7 @@ export default function EspaceGestionPage() {
       />
 
       <div className="grid gap-5 md:grid-cols-2">
-        {MANAGEMENT_LINKS.map((item) => {
+        {liens.map((item) => {
           const Icon = item.icon;
           return (
             <Link key={item.to} to={item.to} className="group block">

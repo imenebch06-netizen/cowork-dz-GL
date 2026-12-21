@@ -1,7 +1,7 @@
 const STATUS_MESSAGES = {
   400: "Vérifiez les informations saisies.",
   401: "Session expirée ou identifiants invalides.",
-  403: "Accès refusé : cette page est réservée aux gestionnaires.",
+  403: "Accès refusé : vous n'avez pas les droits nécessaires.",
   404: "Ressource introuvable.",
   409: "Conflit : cette ressource existe déjà.",
   500: "Erreur serveur, veuillez réessayer plus tard.",
