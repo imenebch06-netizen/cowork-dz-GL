@@ -20,7 +20,11 @@ class HealthCheckView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
 
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        tags=["Santé"],
+        summary="Vérifier la disponibilité de l'API",
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def get(self, request):
         """Retourne un statut simple."""
         return Response({"status": "ok"})

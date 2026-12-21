@@ -1,9 +1,8 @@
 """Routes d'authentification du module comptes."""
 
 from django.urls import path
-from rest_framework_simplejwt.views import TokenRefreshView
 
-from .views import LoginView, MeView, RegisterView
+from .views import LoginView, MeView, RegisterView, TokenRefreshView
 
 app_name = "accounts"
 

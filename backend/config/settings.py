@@ -262,9 +262,36 @@ SIMPLE_JWT = {
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "DZ-Cowork API",
-    "DESCRIPTION": "API de gestion des salles et des réservations.",
+    "DESCRIPTION": (
+        "API REST de gestion des salles de coworking et des réservations.\n\n"
+        "**Authentification** : les routes protégées attendent un jeton JWT "
+        "(`Authorization: Bearer <access>`), obtenu via `POST /api/auth/login/` "
+        "et renouvelé via `POST /api/auth/refresh/`.\n\n"
+        "Les messages d'erreur destinés aux utilisateurs sont en français."
+    ),
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "TAGS": [
+        {
+            "name": "Authentification",
+            "description": "Inscription, connexion, renouvellement et profil.",
+        },
+        {
+            "name": "Salles",
+            "description": (
+                "Consultation publique des salles actives et CRUD réservé aux "
+                "gestionnaires propriétaires."
+            ),
+        },
+        {
+            "name": "Équipements",
+            "description": "Catalogue des équipements, en lecture seule.",
+        },
+        {
+            "name": "Santé",
+            "description": "Sonde de disponibilité de l'API.",
+        },
+    ],
 }
 
 # Sécurité en production (Render sert l'application derrière un proxy HTTPS).
