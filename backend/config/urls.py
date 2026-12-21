@@ -30,6 +30,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/health/", HealthCheckView.as_view(), name="health-check"),
     path("api/auth/", include("accounts.urls")),
+    path("api/", include("salles.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
         "docs/",
