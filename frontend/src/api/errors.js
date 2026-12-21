@@ -1,14 +1,35 @@
 const STATUS_MESSAGES = {
   400: "Vérifiez les informations saisies.",
-  401: "Identifiants invalides ou session expirée.",
+  401: "Session expirée ou identifiants invalides.",
   403: "Accès refusé : cette page est réservée aux gestionnaires.",
   404: "Ressource introuvable.",
   409: "Conflit : cette ressource existe déjà.",
   500: "Erreur serveur, veuillez réessayer plus tard.",
+  503: "L'API est en cours de démarrage, veuillez réessayer dans quelques secondes.",
 };
 
 const NETWORK_MESSAGE =
   "Impossible de contacter l'API. Vérifiez votre connexion.";
+
+/**
+ * Classe une erreur Axios pour que les pages choisissent le bon rendu :
+ * "validation" (400) · "unauthorized" (401) · "forbidden" (403) ·
+ * "not-found" (404) · "conflict" (409) · "cold-start" (timeout/503) ·
+ * "network" · "server" · "unknown".
+ */
+export function getErrorKind(error) {
+  const status = error?.response?.status;
+
+  if (error?.code === "ECONNABORTED" || status === 503) return "cold-start";
+  if (!error?.response) return "network";
+  if (status === 400) return "validation";
+  if (status === 401) return "unauthorized";
+  if (status === 403) return "forbidden";
+  if (status === 404) return "not-found";
+  if (status === 409) return "conflict";
+  if (status >= 500) return "server";
+  return "unknown";
+}
 
 /**
  * Transforme une erreur Axios en message utilisateur compréhensible (français).
@@ -17,18 +38,18 @@ export function getApiErrorMessage(
   error,
   fallback = "Une erreur est survenue."
 ) {
-  if (error?.code === "ECONNABORTED") {
+  const kind = getErrorKind(error);
+
+  if (kind === "cold-start") {
     return "L'API met trop de temps à répondre (démarrage à froid possible).";
   }
-
-  const response = error?.response;
-  if (!response) {
+  if (kind === "network") {
     return NETWORK_MESSAGE;
   }
 
-  const data = response.data;
+  const data = error.response.data;
 
-  if (response.status === 400 && data && typeof data === "object") {
+  if (kind === "validation" && data && typeof data === "object") {
     const messages = Object.values(data)
       .flat()
       .filter((message) => typeof message === "string");
@@ -41,7 +62,7 @@ export function getApiErrorMessage(
     return data.detail;
   }
 
-  return STATUS_MESSAGES[response.status] ?? fallback;
+  return STATUS_MESSAGES[error.response.status] ?? fallback;
 }
 
 /**

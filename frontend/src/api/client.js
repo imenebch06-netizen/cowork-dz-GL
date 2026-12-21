@@ -1,4 +1,5 @@
 import axios from "axios";
+import { emit } from "./events";
 import {
   clearSession,
   getAccessToken,
@@ -13,6 +14,13 @@ const client = axios.create({
   timeout: 15000,
   headers: { "Content-Type": "application/json" },
 });
+
+let unauthorizedHandler = null;
+
+/** Enregistré par AuthProvider : purge la session côté client. */
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
 
 client.interceptors.request.use((config) => {
   const token = getAccessToken();
@@ -41,10 +49,19 @@ async function refreshAccessToken() {
 }
 
 client.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    emit({ type: "api-ok" });
+    return response;
+  },
   async (error) => {
     const request = error.config;
     const status = error.response?.status;
+
+    // Cold start / coupure : timeout, erreur réseau ou 503 de Render.
+    if (!error.response || status === 503) {
+      emit({ type: "api-unavailable" });
+    }
+
     const isAuthUrl = request?.url?.includes("/auth/");
 
     if (
@@ -63,6 +80,14 @@ client.interceptors.response.use(
         request.headers.Authorization = `Bearer ${accessToken}`;
         return client(request);
       }
+    }
+
+    // Session définitivement expirée : déconnexion + redirection /login
+    // (ProtectedRoute déclenche la redirection dès que l'utilisateur est null).
+    if (status === 401 && !isAuthUrl) {
+      clearSession();
+      unauthorizedHandler?.();
+      emit({ type: "unauthorized" });
     }
 
     return Promise.reject(error);

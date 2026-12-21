@@ -4,6 +4,7 @@ import {
   login as loginRequest,
   register as registerRequest,
 } from "../api/auth";
+import { setUnauthorizedHandler } from "../api/client";
 import {
   clearSession,
   getStoredUser,
@@ -16,6 +17,15 @@ import { AuthContext } from "./auth-context";
 export default function AuthProvider({ children }) {
   const [user, setUser] = useState(() => getStoredUser());
   const [loading, setLoading] = useState(() => hasSession());
+
+  // 401 définitif (refresh refusé) : purge locale, ProtectedRoute redirige.
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      clearSession();
+      setUser(null);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
 
   useEffect(() => {
     if (!hasSession()) return;
@@ -66,6 +76,7 @@ export default function AuthProvider({ children }) {
       loading,
       isAuthenticated: Boolean(user),
       isGestionnaire: user?.role === "GESTIONNAIRE",
+      role: user?.role ?? null,
       login,
       register,
       logout,

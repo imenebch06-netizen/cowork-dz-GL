@@ -1,89 +1,113 @@
-# Charte graphique — DZ-Cowork
+# Charte graphique — DZ-Cowork (thème « StayScape »)
 
 Référentiel visuel de l'application. Il s'applique à tout le frontend
 (`frontend/src`) et doit rester cohérent d'une page à l'autre.
 
+**Source de vérité technique** : `frontend/src/styles/tokens.css` (variables
+CSS) exposées à Tailwind v4 dans `frontend/src/index.css` via `@theme inline`.
+
 ## 1. Direction artistique
 
-Une interface **moderne, lumineuse et aérée** façon SaaS contemporain :
+Un thème **éditorial, lumineux et sobre** (inspiré du modèle StayScape) :
 
-- fond neutre très clair avec une subtile teinte indigo ;
-- cartes blanches à coins généreux (`rounded-2xl`) et ombres douces ;
-- dégradé indigo → violet réservé aux actions principales et au logo ;
-- typographie sans-serif géométrique pour les titres, neutre pour le texte ;
-- micro-interactions discrètes (survol qui soulève la carte, anneaux de focus).
+- fond crème, bordures fines (1 px), aucune ombre marquée au repos ;
+- cartes spacieuses, blanc pur, coins `rounded-card` ;
+- **CTA noir encre** (pilules), accents **sable** discrets ;
+- typographie géométrique, titres serrés (`tracking-tight`) ;
+- animations limitées à des transitions courtes (survol qui soulève).
 
 ## 2. Palette
 
-| Rôle            | Jeton Tailwind        | Hex       | Usage                                   |
-| --------------- | --------------------- | --------- | --------------------------------------- |
-| Primaire        | `brand-600`           | `#4F46E5` | boutons, liens actifs, focus            |
-| Primaire foncé  | `brand-700`           | `#4338CA` | survol des actions principales          |
-| Accent          | `violet-500`          | `#8B5CF6` | fin du dégradé, badges, icônes          |
-| Accent chaud    | `amber-500`           | `#F59E0B` | mise en garde, bandeau API lente        |
-| Succès          | `emerald-500`         | `#10B981` | confirmations, statut « en ligne »      |
-| Danger          | `red-500`             | `#EF4444` | erreurs 400/401/403/404/409             |
-| Texte principal | `slate-900`           | `#0F172A` | titres, libellés                        |
-| Texte secondaire| `slate-600`           | `#475569` | paragraphes, descriptions               |
-| Texte atténué   | `slate-400`           | `#94A3B8` | mentions, placeholders                  |
-| Surface         | `surface` (`#F6F7FB`) | —         | fond de page                            |
-| Carte           | blanc                 | `#FFFFFF` | conteneurs, formulaires                 |
-| Filet           | `slate-200/70`        | —         | bordures discrètes                      |
+| Rôle               | Jeton (`tokens.css`)    | Hex       | Usage                                |
+| ------------------ | ----------------------- | --------- | ------------------------------------ |
+| Fond de page       | `--dz-canvas`           | `#F6F3ED` | corps de page crème                  |
+| Fond doux          | `--dz-canvas-soft`      | `#FBF9F5` | en-têtes, pieds de page, panneaux    |
+| Surface            | `--dz-surface`          | `#FFFFFF` | cartes, formulaires                  |
+| Encre (CTA)        | `--dz-ink`              | `#15130F` | boutons primaires, titres            |
+| Encre survol       | `--dz-ink-soft`         | `#2E2A24` | survol du CTA                        |
+| Texte              | `--dz-text`             | `#1C1917` | texte courant                        |
+| Texte secondaire   | `--dz-text-muted`       | `#6F675E` | descriptions                         |
+| Texte atténué      | `--dz-text-subtle`      | `#A29888` | mentions, placeholders, icônes       |
+| Filet              | `--dz-line`             | `#E7E1D6` | bordures fines                       |
+| Filet fort         | `--dz-line-strong`      | `#D6CEC0` | survol de bordure                    |
+| Sable              | `--dz-sand`             | `#C3A878` | accents, décores                     |
+| Sable doux         | `--dz-sand-soft`        | `#EFE6D5` | fonds d'accent, surbrillance titre   |
+| Sable profond      | `--dz-sand-deep`        | `#A5885C` | texte sur fond sable                 |
+| Succès             | `--dz-success` / `_soft`| `#3F7A55` / `#E9F1EA` | statut confirmée          |
+| Avertissement      | `--dz-warning` / `_soft`| `#97702A` / `#F7EFDD` | statut en attente        |
+| Danger             | `--dz-danger` / `_soft` | `#A4453C` / `#F8EAE8` | annulée, erreurs         |
+| Info               | `--dz-info` / `_soft`   | `#4A6B86` / `#E9EFF4` | messages neutres         |
 
-Dégradé de marque : `linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)`
-(classe `.bg-brand-gradient`).
+Utilitaires Tailwind générés : `bg-canvas`, `bg-surface`, `text-ink`,
+`text-muted`, `border-line`, `bg-sand-soft`, `text-success`, `bg-danger-soft`…
 
 ## 3. Typographie
 
-| Usage            | Police             | Classe Tailwind | Graisse |
-| ---------------- | ------------------ | --------------- | ------- |
-| Titres, logo     | Plus Jakarta Sans  | `font-display`  | 700/800 |
-| Texte courant    | Inter              | `font-sans`     | 400/500/600 |
+| Usage            | Police            | Classe         | Graisse           |
+| ---------------- | ----------------- | -------------- | ----------------- |
+| Titres, logo     | Plus Jakarta Sans | `font-display` | 600 / 700 / 800   |
+| Texte courant    | Inter             | `font-sans`    | 400 / 500 / 600   |
 
-- Chargées via Google Fonts dans `index.html` (repli `system-ui` hors ligne).
-- Hiérarchie : `text-3xl/2xl` (titre de page), `text-xl` (titre de carte),
-  `text-sm` (descriptions), `text-xs` (métadonnées).
-- Interlettrage resserré sur les grands titres : `tracking-tight`.
+Chargées via Google Fonts dans `index.html` (repli `system-ui` hors ligne).
+
+- Hiérarchie : `text-3xl` (titre de page), `text-xl` (titre de panneau),
+  `text-sm` (descriptions), `text-xs` (métadonnées, eyebrows en capitales
+  avec `tracking-[0.18em]`).
+- `h1…h4` héritent de `font-display` et `letter-spacing: -0.03em`.
 
 ## 4. Espacement, rayons et ombres
 
-- Rayons : `rounded-xl` (champs, boutons), `rounded-2xl` (cartes, panneaux),
-  `rounded-full` (badges, pastilles).
-- Rythme d'espacement : multiples de 4 (`p-4`, `p-6`, `gap-4`, `gap-6`).
-- Ombres : `shadow-card` au repos, `shadow-card-hover` au survol — jamais
-  d'ombre noire opaque.
-- Conteneur principal : `max-w-5xl`, padding horizontal `px-4`.
+| Jeton            | Valeur     | Usage                          |
+| ---------------- | ---------- | ------------------------------ |
+| `--dz-radius-card`  | `0.875rem` | cartes                       |
+| `--dz-radius-panel` | `1.25rem`  | panneaux, écrans d'auth       |
+| `--dz-radius-control`| `0.625rem`| champs, alertes               |
+| `--dz-radius-pill`   | `999px`    | boutons, badges               |
+| `--dz-shadow-card`   | très douce | cartes au repos               |
+| `--dz-shadow-raised` | modérée   | survol, éléments flottants    |
+| `--dz-shadow-float`  | large     | toasts                        |
+| `--dz-container`     | `68rem`    | largeur maximale du contenu   |
 
-## 5. Composants de référence
+Rythme d'espacement : multiples de 4 (`p-5`, `p-6`, `gap-4`, `gap-5`).
 
-Définis dans `frontend/src/index.css` (`@layer components`) :
+## 5. Composants partagés (`frontend/src/components/ui/`)
 
-| Classe          | Rôle                                                 |
-| --------------- | ---------------------------------------------------- |
-| `.btn-primary`  | dégradé de marque, ombre, survol qui soulève         |
-| `.btn-secondary`| fond blanc, filet, texte slate                      |
-| `.btn-danger`   | rouge discret (déconnexion, actions destructives)   |
-| `.card`         | panneau blanc `rounded-2xl`, filet, `shadow-card`    |
-| `.input`        | champ `rounded-xl`, anneau de focus `brand-500/15`  |
-| `.label`        | libellé de champ (`text-sm font-medium slate-700`)  |
-| `.badge-*`      | pastilles de rôle/statut (`rounded-full`)           |
-| `.alert-*`      | bandeaux d'erreur, de succès et d'avertissement     |
+| Composant              | Rôle                                                 |
+| ---------------------- | ---------------------------------------------------- |
+| `AppShell`             | navbar sobre + lien actif + badge rôle + déconnexion |
+| `PageHeader`           | eyebrow, titre, description, actions, fil d'Ariane   |
+| `Card` / `CardHeader`  | panneau blanc à filet fin, `interactive` = survol    |
+| `Button` / `ButtonLink`| variantes `primary` (noir), `secondary`, `sand`, `ghost`, `danger` |
+| `Input`                | champ + label + icône + erreur + indice              |
+| `Badge` / `StatusBadge`| pastilles ; statuts de réservation (EN_ATTENTE…)     |
+| `Alert` / `ToastProvider` | bandeaux d'état + toasts éphémères (`useToast`)   |
+| `ErrorBanner`          | erreur Axios → titre + message + variante (403/409…) |
+| `Spinner`              | indicateur de chargement sobre                       |
+| `ColdStartBanner`      | bandeau `/api/health/` pendant le réveil de l'API    |
+| `ErrorBoundary`        | écran de repli en cas d'erreur de rendu              |
+| `AuthSplitLayout`      | mise en page split des écrans d'authentification     |
+| `RoomCard`             | carte de salle (pages US-07/08/10 — membre A)        |
+| `BookingSummaryCard`   | résumé de réservation (pages US-14/15/16 — membre B) |
 
-Règle : **pas de couleur codée en dur dans les pages** — toujours passer par
-un jeton (`brand-*`, `slate-*`, `emerald-*`, `red-*`, `amber-*`) ou une
-classe composée ci-dessus.
+Règle : **pas de couleur codée en dur dans les pages** — toujours un jeton
+(`ink`, `sand`, `muted`, `line`, `success`…) ou une classe utilitaire issue
+des tokens.
 
-## 6. États et accessibilité
+## 6. États, accessibilité et erreurs
 
-- Focus visible : `focus-visible:ring-4 ring-brand-500/20`.
-- Chargement : toujours le `Spinner` réutilisable + libellé explicite.
-- Erreurs : message en français dans une `.alert-error` (`role="alert"`),
-  succès dans une `.alert-success` (`role="status"`).
-- Contraste minimum AA (texte `slate-900`/`slate-600` sur blanc).
-- Cibles tactiles ≥ 40 px de haut (`py-2.5` minimum sur les boutons).
+- Focus : `focus-visible:ring-2 ring-ink/25` sur les contrôles.
+- Chargement : `Spinner` + libellé explicite ; boutons `disabled` pendant
+  la soumission.
+- Erreurs HTTP (client unique `src/api/client.js`) :
+  - **401** → purge de la session, `ProtectedRoute` redirige vers `/login` ;
+  - **403** → écran 403 (`RoleRoute`) ou `ErrorBanner` titre « Accès refusé » ;
+  - **400 / 409** → message métier renvoyé par l'API (champs ou `detail`) ;
+  - **timeout / 503 / réseau** → `ColdStartBanner` (réveil de Render).
+- Contraste AA : `text-ink` / `text-muted` sur crème ou blanc.
+- Cibles tactiles ≥ 36 px de haut (boutons `h-9` / `h-11`).
 
 ## 7. Animations
 
-- Transitions courtes : `transition duration-200 ease-out`.
-- Survol des cartes : `hover:-translate-y-0.5 hover:shadow-card-hover`.
-- Aucune animation bloquante ; le spinner tourne en continu (`animate-spin`).
+- `transition duration-200 ease-out` par défaut.
+- Cartes : `hover:-translate-y-0.5 hover:shadow-raised`.
+- Aucune animation bloquante ; `animate-spin` réservé au `Spinner`.

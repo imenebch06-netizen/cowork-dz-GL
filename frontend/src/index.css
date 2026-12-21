@@ -1,55 +1,58 @@
 @import "tailwindcss";
+@import "./styles/tokens.css";
 
-/* Charte graphique DZ-Cowork — voir docs/charte-graphique.md */
-@theme {
-  --font-sans:
-    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    sans-serif;
-  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, sans-serif;
+/* Thème StayScape : les tokens de styles/tokens.css deviennent des
+   utilitaires Tailwind (bg-canvas, text-ink, border-line, rounded-card…). */
+@theme inline {
+  --color-canvas: var(--dz-canvas);
+  --color-canvas-soft: var(--dz-canvas-soft);
+  --color-surface: var(--dz-surface);
 
-  --color-surface: #f6f7fb;
+  --color-ink: var(--dz-ink);
+  --color-ink-soft: var(--dz-ink-soft);
+  --color-body: var(--dz-text);
+  --color-muted: var(--dz-text-muted);
+  --color-subtle: var(--dz-text-subtle);
 
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7ff;
-  --color-brand-200: #c7d2fe;
-  --color-brand-300: #a5b4fc;
-  --color-brand-400: #818cf8;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #4f46e5;
-  --color-brand-700: #4338ca;
-  --color-brand-800: #3730a3;
-  --color-brand-900: #312e81;
+  --color-line: var(--dz-line);
+  --color-line-strong: var(--dz-line-strong);
 
-  --shadow-card:
-    0 1px 2px rgb(15 23 42 / 0.04), 0 12px 32px -16px rgb(15 23 42 / 0.18);
-  --shadow-card-hover:
-    0 2px 4px rgb(15 23 42 / 0.05), 0 24px 48px -20px rgb(79 70 229 / 0.3);
-  --shadow-brand: 0 12px 28px -14px rgb(79 70 229 / 0.75);
+  --color-sand: var(--dz-sand);
+  --color-sand-soft: var(--dz-sand-soft);
+  --color-sand-deep: var(--dz-sand-deep);
+
+  --color-success: var(--dz-success);
+  --color-success-soft: var(--dz-success-soft);
+  --color-warning: var(--dz-warning);
+  --color-warning-soft: var(--dz-warning-soft);
+  --color-danger: var(--dz-danger);
+  --color-danger-soft: var(--dz-danger-soft);
+  --color-info: var(--dz-info);
+  --color-info-soft: var(--dz-info-soft);
+
+  --font-sans: var(--dz-font-sans);
+  --font-display: var(--dz-font-display);
+
+  --radius-card: var(--dz-radius-card);
+  --radius-panel: var(--dz-radius-panel);
+  --radius-control: var(--dz-radius-control);
+
+  --shadow-card: var(--dz-shadow-card);
+  --shadow-raised: var(--dz-shadow-raised);
+  --shadow-float: var(--dz-shadow-float);
 }
 
 @layer base {
   html {
-    font-family: var(--font-sans);
+    font-family: var(--dz-font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     min-height: 100vh;
-    color: var(--color-slate-900);
-    background-color: var(--color-surface);
-    background-image:
-      radial-gradient(
-        1100px 520px at 8% -12%,
-        rgb(99 102 241 / 0.12),
-        transparent 60%
-      ),
-      radial-gradient(
-        900px 460px at 105% -5%,
-        rgb(139 92 246 / 0.12),
-        transparent 55%
-      );
-    background-attachment: fixed;
+    color: var(--dz-text);
+    background-color: var(--dz-canvas);
   }
 
   #root {
@@ -58,260 +61,21 @@
 
   h1,
   h2,
-  h3 {
-    font-family: var(--font-display);
-    letter-spacing: -0.02em;
-  }
-}
-
-@layer components {
-  .bg-brand-gradient {
-    background-image: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  h3,
+  h4 {
+    font-family: var(--dz-font-display);
+    letter-spacing: var(--dz-tracking-display);
+    color: var(--dz-ink);
   }
 
-  .text-brand-gradient {
-    background-image: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+  ::selection {
+    background-color: var(--dz-sand-soft);
+    color: var(--dz-ink);
   }
 
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    border-radius: 0.75rem;
-    padding: 0.625rem 1.125rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    line-height: 1.25rem;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: all 0.2s ease-out;
-  }
-
-  .btn:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 4px rgb(99 102 241 / 0.25);
-  }
-
-  .btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    transform: none;
-  }
-
-  .btn-primary {
-    color: #fff;
-    background-image: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-    box-shadow: var(--shadow-brand);
-  }
-
-  .btn-primary:hover:not(:disabled) {
-    transform: translateY(-1px);
-    filter: brightness(1.06);
-  }
-
-  .btn-secondary {
-    color: var(--color-slate-700);
-    background-color: #fff;
-    border: 1px solid var(--color-slate-200);
-    box-shadow: var(--shadow-card);
-  }
-
-  .btn-secondary:hover:not(:disabled) {
-    background-color: var(--color-slate-50);
-    border-color: var(--color-brand-300);
-    transform: translateY(-1px);
-  }
-
-  .btn-ghost {
-    color: var(--color-slate-600);
-    background-color: transparent;
-  }
-
-  .btn-ghost:hover:not(:disabled) {
-    color: var(--color-slate-900);
-    background-color: var(--color-slate-100);
-  }
-
-  .btn-light {
-    color: var(--color-brand-700);
-    background-color: #fff;
-    box-shadow: 0 12px 30px -16px rgb(0 0 0 / 0.5);
-  }
-
-  .btn-light:hover:not(:disabled) {
-    transform: translateY(-1px);
-    background-color: var(--color-brand-50);
-  }
-
-  .btn-block {
-    width: 100%;
-  }
-
-  .card {
-    background-color: #fff;
-    border: 1px solid rgb(226 232 240 / 0.8);
-    border-radius: 1rem;
-    box-shadow: var(--shadow-card);
-  }
-
-  .card-pad {
-    padding: 1.5rem;
-  }
-
-  .card-hover {
-    transition: all 0.2s ease-out;
-  }
-
-  .card-hover:hover {
-    transform: translateY(-3px);
-    border-color: var(--color-brand-200);
-    box-shadow: var(--shadow-card-hover);
-  }
-
-  .label {
-    display: block;
-    margin-bottom: 0.375rem;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--color-slate-700);
-  }
-
-  .input {
-    width: 100%;
-    border-radius: 0.75rem;
-    border: 1px solid var(--color-slate-200);
-    background-color: #fff;
-    padding: 0.625rem 0.875rem;
-    font-size: 0.875rem;
-    color: var(--color-slate-900);
-    transition:
-      border-color 0.15s ease-out,
-      box-shadow 0.15s ease-out;
-  }
-
-  .input::placeholder {
-    color: var(--color-slate-400);
-  }
-
-  .input:focus {
-    outline: none;
-    border-color: var(--color-brand-500);
-    box-shadow: 0 0 0 4px rgb(99 102 241 / 0.15);
-  }
-
-  .field-error {
-    margin-top: 0.375rem;
-    font-size: 0.8125rem;
-    color: #dc2626;
-  }
-
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    border-radius: 9999px;
-    padding: 0.125rem 0.625rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1.25rem;
-  }
-
-  .badge-brand {
-    color: var(--color-brand-700);
-    background-color: rgb(99 102 241 / 0.12);
-  }
-
-  .badge-success {
-    color: #047857;
-    background-color: rgb(16 185 129 / 0.14);
-  }
-
-  .badge-warning {
-    color: #b45309;
-    background-color: rgb(245 158 11 / 0.16);
-  }
-
-  .badge-neutral {
-    color: var(--color-slate-600);
-    background-color: var(--color-slate-100);
-  }
-
-  .alert {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-    border-radius: 0.75rem;
-    border: 1px solid;
-    padding: 0.75rem 1rem;
-    font-size: 0.875rem;
-  }
-
-  .alert-error {
-    color: #b91c1c;
-    background-color: #fef2f2;
-    border-color: #fecaca;
-  }
-
-  .alert-success {
-    color: #047857;
-    background-color: #ecfdf5;
-    border-color: #a7f3d0;
-  }
-
-  .alert-warning {
-    color: #b45309;
-    background-color: #fffbeb;
-    border-color: #fde68a;
-  }
-
-  .nav-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    border-radius: 9999px;
-    padding: 0.375rem 0.875rem;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--color-slate-600);
-    transition: all 0.2s ease-out;
-  }
-
-  .nav-link:hover {
-    color: var(--color-brand-700);
-    background-color: rgb(99 102 241 / 0.08);
-  }
-
-  .nav-link-active {
-    color: #fff;
-    background-image: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-    box-shadow: var(--shadow-brand);
-  }
-
-  .nav-link-active:hover {
-    color: #fff;
-    background-image: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-  }
-
-  .page-title {
-    font-family: var(--font-display);
-    font-weight: 800;
-    letter-spacing: -0.025em;
-    color: var(--color-slate-900);
-  }
-
-  .icon-tile {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    border-radius: 0.875rem;
-    color: #fff;
-    background-image: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-    box-shadow: var(--shadow-brand);
+  input,
+  select,
+  textarea {
+    font: inherit;
   }
 }

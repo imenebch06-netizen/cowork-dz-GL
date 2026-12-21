@@ -1,5 +1,8 @@
-import { ArrowRight, CalendarCheck, Building2 } from "lucide-react";
+import { ArrowRight, Building2, CalendarCheck } from "lucide-react";
 import { Link } from "react-router-dom";
+import Alert from "../../components/ui/Alert";
+import Card from "../../components/ui/Card";
+import PageHeader from "../../components/ui/PageHeader";
 import { useAuth } from "../../context/auth-context";
 
 const MANAGEMENT_LINKS = [
@@ -7,13 +10,13 @@ const MANAGEMENT_LINKS = [
     to: "/gestion/salles",
     icon: Building2,
     title: "Mes salles",
-    description: "Créer, modifier et supprimer vos salles (US-10).",
+    description: "Créer, modifier et publier vos salles (US-10).",
   },
   {
     to: "/gestion/reservations",
     icon: CalendarCheck,
     title: "Réservations",
-    description: "Suivre et gérer les réservations de vos salles (US-16).",
+    description: "Suivre et traiter les réservations de vos salles (US-16).",
   },
 ];
 
@@ -21,61 +24,50 @@ export default function EspaceGestionPage() {
   const { user } = useAuth();
 
   return (
-    <div className="space-y-6">
-      <header className="card card-pad bg-brand-gradient relative overflow-hidden border-0 text-white">
-        <div
-          className="pointer-events-none absolute -right-12 -top-12 size-44 rounded-full bg-white/15 blur-2xl"
-          aria-hidden="true"
-        />
-        <div className="relative flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <span className="badge bg-white/20 text-white">
-              Espace réservé aux gestionnaires
-            </span>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Bonjour {user?.prenom || user?.email} 👋
-            </h1>
-            <p className="mt-1 text-sm text-white/85">
-              Votre tableau de bord dédié, au même endroit.
-            </p>
-          </div>
-          <span className="badge bg-white/20 text-white">
-            Rôle GESTIONNAIRE
+    <div>
+      <PageHeader
+        eyebrow="Espace réservé aux gestionnaires"
+        title={`Bonjour ${user?.prenom ?? user?.email}`}
+        description="Votre tableau de bord : vos salles, vos réservations et vos tarifs, au même endroit."
+        actions={
+          <span className="inline-flex h-11 items-center rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink">
+            Rôle gestionnaire
           </span>
-        </div>
-      </header>
+        }
+      />
 
-      <section className="grid gap-5 sm:grid-cols-2">
+      <div className="grid gap-5 md:grid-cols-2">
         {MANAGEMENT_LINKS.map((item) => {
           const Icon = item.icon;
           return (
-            <Link
-              key={item.to}
-              to={item.to}
-              className="card card-pad card-hover block"
-            >
-              <span className="icon-tile">
-                <Icon size={18} aria-hidden="true" />
-              </span>
-              <h2 className="mt-4 font-display text-base font-bold text-slate-900">
-                {item.title}
-              </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                {item.description}
-              </p>
-              <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand-600">
-                Ouvrir <ArrowRight size={15} aria-hidden="true" />
-              </span>
+            <Link key={item.to} to={item.to} className="group block">
+              <Card interactive className="h-full">
+                <div className="flex items-start justify-between">
+                  <span className="flex size-11 items-center justify-center rounded-card border border-line bg-canvas-soft text-ink">
+                    <Icon size={19} aria-hidden="true" />
+                  </span>
+                  <ArrowRight
+                    size={17}
+                    className="text-subtle transition group-hover:translate-x-1 group-hover:text-ink"
+                    aria-hidden="true"
+                  />
+                </div>
+                <h2 className="mt-4 font-display text-base font-semibold text-ink">
+                  {item.title}
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted">
+                  {item.description}
+                </p>
+              </Card>
             </Link>
           );
         })}
-      </section>
+      </div>
 
-      <p className="alert alert-success">
-        Cet espace est réservé aux comptes au rôle{" "}
-        <strong className="mx-1">GESTIONNAIRE</strong> : un étudiant qui tente
-        d'y accéder reçoit une erreur 403.
-      </p>
+      <Alert variant="success" className="mt-6">
+        Cet espace est réservé aux comptes <strong>GESTIONNAIRE</strong> : un
+        étudiant qui tente d'y accéder reçoit une page 403 explicite.
+      </Alert>
     </div>
   );
 }
