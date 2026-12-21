@@ -121,7 +121,11 @@ def calculate_reservation_price(
     if duration_minutes <= 0:
         raise ValueError("La durée de la réservation doit être d'au moins une minute.")
 
-    multiplier = Decimal(weekend_holiday_multiplier)
+    multiplier = (
+        Decimal(weekend_holiday_multiplier)
+        if is_weekend_or_holiday
+        else Decimal("1.00")
+    )
     effective_hourly_rate = _money(Decimal(hourly_rate) * multiplier)
     base_amount = _money((Decimal(duration_minutes) / HOUR) * effective_hourly_rate)
 
@@ -138,7 +142,6 @@ def calculate_reservation_price(
         base_amount * DISCOUNT_RATE if has_university_email else Decimal("0")
     )
 
-    # Pas de cumul : on applique la réduction la plus avantageuse.
     discount_amount = _money(max(off_peak_discount, university_discount))
     discount_amount = min(discount_amount, base_amount)
 

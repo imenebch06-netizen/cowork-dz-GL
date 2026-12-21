@@ -134,6 +134,22 @@ def test_majoration_weekend_et_reduction_email():
     assert result.total_amount == Decimal("2100.00")
 
 
+def test_multiplicateur_ignore_hors_week_end():
+    """Un multiplicateur fourni sans flag week-end/férié ne doit pas s'appliquer."""
+    result = calculate_reservation_price(
+        start=dt(14, 0),
+        end=dt(16, 0),
+        hourly_rate=Decimal("1000.00"),
+        is_weekend_or_holiday=False,
+        weekend_holiday_multiplier=Decimal("1.50"),
+    )
+
+    assert result.base_amount == Decimal("2000.00")
+    assert result.discount_amount == Decimal("0.00")
+    assert result.total_amount == Decimal("2000.00")
+    assert result.weekend_or_holiday_applied is False
+
+
 def test_arrondi_au_centime():
     """Le total est arrondi au centime (ROUND_HALF_UP)."""
     result = calculate_reservation_price(
