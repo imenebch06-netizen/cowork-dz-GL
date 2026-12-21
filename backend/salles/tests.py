@@ -1,1 +1,460 @@
-# Create your tests here.
+"""Tests API du module salles."""
+
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from .models import Equipement, ImageSalle, Salle
+
+User = get_user_model()
+
+
+class BaseSallesAPITestCase(APITestCase):
+    """Base de tests avec utilisateurs et salles de référence."""
+
+    def setUp(self):
+        self.gestionnaire = User.objects.create_user(
+            email="gest1@example.com",
+            password="Password123!",
+            nom="Gest",
+            prenom="Un",
+            role="GESTIONNAIRE",
+        )
+        self.autre_gestionnaire = User.objects.create_user(
+            email="gest2@example.com",
+            password="Password123!",
+            nom="Gest",
+            prenom="Deux",
+            role="GESTIONNAIRE",
+        )
+        self.etudiant = User.objects.create_user(
+            email="etu@example.com",
+            password="Password123!",
+            nom="Etu",
+            prenom="Un",
+            role="ETUDIANT",
+        )
+
+        self.equipement_wifi = Equipement.objects.create(
+            nom="Wi-Fi", categorie="CONNECTIVITE"
+        )
+        self.equipement_tv = Equipement.objects.create(
+            nom="TV", categorie="AUDIOVISUEL"
+        )
+
+        self.salle_active = Salle.objects.create(
+            proprietaire=self.gestionnaire,
+            nom="Salle Active",
+            capacite=10,
+            tarif_horaire=Decimal("1500.00"),
+            est_active=True,
+        )
+        self.salle_inactive = Salle.objects.create(
+            proprietaire=self.gestionnaire,
+            nom="Salle Inactive",
+            capacite=6,
+            tarif_horaire=Decimal("1000.00"),
+            est_active=False,
+        )
+        self.salle_autre_gestionnaire = Salle.objects.create(
+            proprietaire=self.autre_gestionnaire,
+            nom="Salle Autre",
+            capacite=8,
+            tarif_horaire=Decimal("1200.00"),
+            est_active=True,
+        )
+        self.salle_inactive_autre = Salle.objects.create(
+            proprietaire=self.autre_gestionnaire,
+            nom="Salle Inactive Autre",
+            capacite=4,
+            tarif_horaire=Decimal("900.00"),
+            est_active=False,
+        )
+
+    def salle_payload(self, **overrides):
+        payload = {
+            "nom": "Nouvelle salle",
+            "capacite": 12,
+            "tarif_horaire": "2000.00",
+            "description": "Salle test",
+            "fermee_jours_feries": True,
+            "est_active": True,
+            "type_salle": "SALLE_REUNION",
+            "surface_m2": 25,
+            "etage": "2e",
+            "adresse": "1 rue Didouche Mourad",
+            "ville": "Alger",
+            "wilaya": "Alger",
+            "latitude": "36.752500",
+            "longitude": "3.041970",
+            "heure_ouverture": "08:00:00",
+            "heure_fermeture": "20:00:00",
+            "equipement_ids": [str(self.equipement_wifi.id)],
+        }
+        payload.update(overrides)
+        return payload
+
+
+class SalleReadApiTests(BaseSallesAPITestCase):
+    def test_liste_publique_exclut_les_salles_inactives(self):
+        response = self.client.get("/api/salles/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        ids = {item["id"] for item in response.data}
+        self.assertIn(str(self.salle_active.id), ids)
+        self.assertIn(str(self.salle_autre_gestionnaire.id), ids)
+        self.assertNotIn(str(self.salle_inactive.id), ids)
+        self.assertNotIn(str(self.salle_inactive_autre.id), ids)
+
+    def test_gestionnaire_voit_ses_inactives_mais_pas_celles_d_autrui(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+
+        list_response = self.client.get("/api/salles/")
+        ids = {item["id"] for item in list_response.data}
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertIn(str(self.salle_inactive.id), ids)
+        self.assertNotIn(str(self.salle_inactive_autre.id), ids)
+
+        detail_response = self.client.get(
+            f"/api/salles/{self.salle_inactive_autre.id}/"
+        )
+        self.assertEqual(detail_response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class MesSallesApiTests(BaseSallesAPITestCase):
+    def test_mes_salles_requiert_authentification(self):
+        response = self.client.get("/api/salles/mes-salles/")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_mes_salles_refuse_etudiant(self):
+        self.client.force_authenticate(user=self.etudiant)
+        response = self.client.get("/api/salles/mes-salles/")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_mes_salles_retourne_uniquement_les_salles_du_gestionnaire(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        response = self.client.get("/api/salles/mes-salles/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        ids = {item["id"] for item in response.data}
+        self.assertEqual(
+            ids,
+            {str(self.salle_active.id), str(self.salle_inactive.id)},
+        )
+
+
+class SalleCreateApiTests(BaseSallesAPITestCase):
+    def test_create_salle_requiert_authentification(self):
+        response = self.client.post("/api/salles/", self.salle_payload(), format="json")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_create_salle_refuse_etudiant(self):
+        self.client.force_authenticate(user=self.etudiant)
+        response = self.client.post("/api/salles/", self.salle_payload(), format="json")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_create_salle_force_proprietaire_connecte(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        payload = self.salle_payload(
+            proprietaire=str(self.autre_gestionnaire.id),
+            equipement_ids=[str(self.equipement_wifi.id), str(self.equipement_tv.id)],
+        )
+
+        response = self.client.post("/api/salles/", payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(str(response.data["proprietaire"]), str(self.gestionnaire.id))
+        self.assertEqual(
+            {item["id"] for item in response.data["equipements"]},
+            {str(self.equipement_wifi.id), str(self.equipement_tv.id)},
+        )
+        salle = Salle.objects.get(pk=response.data["id"])
+        self.assertEqual(salle.proprietaire_id, self.gestionnaire.id)
+
+
+class SalleUpdateDeleteApiTests(BaseSallesAPITestCase):
+    def test_patch_salle_requiert_authentification(self):
+        response = self.client.patch(
+            f"/api/salles/{self.salle_active.id}/",
+            {"nom": "Nouveau nom"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_patch_salle_refuse_etudiant(self):
+        self.client.force_authenticate(user=self.etudiant)
+        response = self.client.patch(
+            f"/api/salles/{self.salle_active.id}/",
+            {"nom": "Nouveau nom"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_patch_salle_refuse_autre_gestionnaire(self):
+        self.client.force_authenticate(user=self.autre_gestionnaire)
+        response = self.client.patch(
+            f"/api/salles/{self.salle_active.id}/",
+            {"nom": "Nouveau nom"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_patch_salle_par_proprietaire(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        response = self.client.patch(
+            f"/api/salles/{self.salle_active.id}/",
+            {"nom": "Nom mis a jour"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.salle_active.refresh_from_db()
+        self.assertEqual(self.salle_active.nom, "Nom mis a jour")
+
+    def test_delete_salle_requiert_authentification(self):
+        response = self.client.delete(f"/api/salles/{self.salle_active.id}/")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_delete_salle_refuse_etudiant(self):
+        self.client.force_authenticate(user=self.etudiant)
+        response = self.client.delete(f"/api/salles/{self.salle_active.id}/")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_delete_salle_refuse_autre_gestionnaire(self):
+        self.client.force_authenticate(user=self.autre_gestionnaire)
+        response = self.client.delete(f"/api/salles/{self.salle_active.id}/")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_delete_salle_par_proprietaire(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        response = self.client.delete(f"/api/salles/{self.salle_active.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Salle.objects.filter(pk=self.salle_active.id).exists())
+
+
+class SalleValidationApiTests(BaseSallesAPITestCase):
+    def test_post_refuse_heure_fermeture_avant_ou_egale_ouverture(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        payload = self.salle_payload(
+            heure_ouverture="18:00:00",
+            heure_fermeture="18:00:00",
+        )
+
+        response = self.client.post("/api/salles/", payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("heure_fermeture", response.data)
+
+    def test_post_refuse_heure_ouverture_tardive_sans_heure_fermeture(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        payload = self.salle_payload(heure_ouverture="21:00:00")
+        payload.pop("heure_fermeture")
+
+        response = self.client.post("/api/salles/", payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("heure_fermeture", response.data)
+
+    def test_patch_refuse_une_seule_heure_invalide(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        self.salle_active.heure_ouverture = "10:00:00"
+        self.salle_active.heure_fermeture = "18:00:00"
+        self.salle_active.save(update_fields=["heure_ouverture", "heure_fermeture"])
+
+        response = self.client.patch(
+            f"/api/salles/{self.salle_active.id}/",
+            {"heure_ouverture": "19:00:00"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("heure_fermeture", response.data)
+
+    def test_post_refuse_latitude_sans_longitude(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        payload = self.salle_payload()
+        payload.pop("longitude")
+
+        response = self.client.post("/api/salles/", payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("non_field_errors", response.data)
+
+    def test_patch_refuse_longitude_seule_sur_salle_sans_latitude(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        self.salle_active.latitude = None
+        self.salle_active.longitude = None
+        self.salle_active.save(update_fields=["latitude", "longitude"])
+
+        response = self.client.patch(
+            f"/api/salles/{self.salle_active.id}/",
+            {"longitude": "3.041970"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("non_field_errors", response.data)
+
+
+class EquipementApiTests(BaseSallesAPITestCase):
+    def test_get_equipements_public(self):
+        response = self.client.get("/api/equipements/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        noms = {item["nom"] for item in response.data}
+        self.assertIn("Wi-Fi", noms)
+        self.assertIn("TV", noms)
+
+    def test_post_equipements_non_autorise(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        response = self.client.post(
+            "/api/equipements/",
+            {"nom": "Projecteur", "categorie": "AUDIOVISUEL"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+
+class ImageSalleApiTests(BaseSallesAPITestCase):
+    def setUp(self):
+        super().setUp()
+        self.image_principale = ImageSalle.objects.create(
+            salle=self.salle_active,
+            url="https://example.com/salle-active-1.jpg",
+            legende="Principale",
+            est_principale=True,
+            ordre=0,
+        )
+        self.image_secondaire = ImageSalle.objects.create(
+            salle=self.salle_active,
+            url="https://example.com/salle-active-2.jpg",
+            legende="Secondaire",
+            est_principale=False,
+            ordre=1,
+        )
+        self.image_autre = ImageSalle.objects.create(
+            salle=self.salle_autre_gestionnaire,
+            url="https://example.com/autre.jpg",
+            legende="Autre",
+            est_principale=True,
+            ordre=0,
+        )
+
+    def test_get_images_publiques_salle_active(self):
+        response = self.client.get(f"/api/salles/{self.salle_active.id}/images/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+
+    def test_get_images_salle_inactive_autre_gestionnaire_introuvable(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        response = self.client.get(
+            f"/api/salles/{self.salle_inactive_autre.id}/images/"
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_post_image_requiert_authentification(self):
+        response = self.client.post(
+            f"/api/salles/{self.salle_active.id}/images/",
+            {"url": "https://example.com/new.jpg", "legende": "New"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_post_image_refuse_etudiant(self):
+        self.client.force_authenticate(user=self.etudiant)
+        response = self.client.post(
+            f"/api/salles/{self.salle_active.id}/images/",
+            {"url": "https://example.com/new.jpg", "legende": "New"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_post_image_refuse_autre_gestionnaire_meme_payload_invalide(self):
+        self.client.force_authenticate(user=self.autre_gestionnaire)
+        response = self.client.post(
+            f"/api/salles/{self.salle_active.id}/images/",
+            {"url": "pas-une-url"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_post_image_par_proprietaire(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        response = self.client.post(
+            f"/api/salles/{self.salle_active.id}/images/",
+            {
+                "url": "https://example.com/new.jpg",
+                "legende": "Nouvelle",
+                "est_principale": False,
+                "ordre": 2,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(
+            ImageSalle.objects.filter(
+                salle=self.salle_active, url="https://example.com/new.jpg"
+            ).exists()
+        )
+
+    def test_post_refuse_deuxieme_image_principale(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        response = self.client.post(
+            f"/api/salles/{self.salle_active.id}/images/",
+            {
+                "url": "https://example.com/conflict.jpg",
+                "est_principale": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("est_principale", response.data)
+
+    def test_patch_refuse_deuxieme_image_principale(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        response = self.client.patch(
+            f"/api/salles/{self.salle_active.id}/images/{self.image_secondaire.id}/",
+            {"est_principale": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("est_principale", response.data)
+
+    def test_patch_image_principale_existante_autorise_modification_legende(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        response = self.client.patch(
+            f"/api/salles/{self.salle_active.id}/images/{self.image_principale.id}/",
+            {"legende": "Principale modifiee", "est_principale": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.image_principale.refresh_from_db()
+        self.assertEqual(self.image_principale.legende, "Principale modifiee")
+        self.assertTrue(self.image_principale.est_principale)
+
+    def test_delete_image_refuse_autre_gestionnaire(self):
+        self.client.force_authenticate(user=self.autre_gestionnaire)
+        response = self.client.delete(
+            f"/api/salles/{self.salle_active.id}/images/{self.image_principale.id}/"
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_delete_image_par_proprietaire(self):
+        self.client.force_authenticate(user=self.gestionnaire)
+        response = self.client.delete(
+            f"/api/salles/{self.salle_active.id}/images/{self.image_principale.id}/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(
+            ImageSalle.objects.filter(pk=self.image_principale.id).exists()
+        )
