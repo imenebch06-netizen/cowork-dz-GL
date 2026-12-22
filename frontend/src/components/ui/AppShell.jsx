@@ -3,7 +3,9 @@ import {
   LayoutDashboard,
   LogIn,
   LogOut,
+  ShieldCheck,
   UserPlus,
+  UserRound,
 } from "lucide-react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/auth-context";
@@ -23,7 +25,7 @@ function navIndicator({ isActive }) {
 }
 
 export default function AppShell() {
-  const { isAuthenticated, isGestionnaire, user, logout } = useAuth();
+  const { isAuthenticated, isGestionnaire, isAdmin, user, logout } = useAuth();
   const navigate = useNavigate();
 
   function handleLogout() {
@@ -67,12 +69,36 @@ export default function AppShell() {
               )}
             </NavLink>
 
-            {isGestionnaire && (
+            {isAdmin && (
+              <NavLink to="/administration" className={navClass}>
+                {({ isActive }) => (
+                  <>
+                    <ShieldCheck size={14} aria-hidden="true" />
+                    Administration
+                    <span className={navIndicator({ isActive })} />
+                  </>
+                )}
+              </NavLink>
+            )}
+
+            {!isAdmin && isGestionnaire && (
               <NavLink to="/gestion" className={navClass}>
                 {({ isActive }) => (
                   <>
                     <LayoutDashboard size={14} aria-hidden="true" />
                     Gestion
+                    <span className={navIndicator({ isActive })} />
+                  </>
+                )}
+              </NavLink>
+            )}
+
+            {!isAdmin && !isGestionnaire && isAuthenticated && (
+              <NavLink to="/mon-espace" className={navClass}>
+                {({ isActive }) => (
+                  <>
+                    <UserRound size={14} aria-hidden="true" />
+                    Mon espace
                     <span className={navIndicator({ isActive })} />
                   </>
                 )}
@@ -87,8 +113,16 @@ export default function AppShell() {
                   {initial}
                 </span>
                 <span className="text-sm text-body">{user?.prenom}</span>
-                <Badge variant={isGestionnaire ? "ink" : "sand"}>
-                  {isGestionnaire ? "Gestionnaire" : "Étudiant"}
+                <Badge
+                  variant={
+                    isAdmin ? "warning" : isGestionnaire ? "ink" : "sand"
+                  }
+                >
+                  {isAdmin
+                    ? "Administrateur"
+                    : isGestionnaire
+                      ? "Gestionnaire"
+                      : "Étudiant"}
                 </Badge>
               </span>
               <button

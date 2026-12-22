@@ -4,16 +4,21 @@ import ErrorBoundary from "./components/ui/ErrorBoundary";
 import ToastProvider from "./components/ui/ToastProvider";
 import AuthProvider from "./context/AuthProvider";
 import AccessDeniedPage from "./pages/AccessDeniedPage";
+import AdministrationPage from "./pages/administration/AdministrationPage";
+import UtilisateurDetailPage from "./pages/administration/UtilisateurDetailPage";
+import UtilisateursAdminPage from "./pages/administration/UtilisateursAdminPage";
+import DevenirGestionnairePage from "./pages/DevenirGestionnairePage";
 import EspaceGestionPage from "./pages/gestion/EspaceGestionPage";
 import GestionReservationsPage from "./pages/gestion/GestionReservationsPage";
 import GestionSallesPage from "./pages/gestion/GestionSallesPage";
-import GestionUtilisateursPage from "./pages/gestion/GestionUtilisateursPage";
 import HomePage from "./pages/HomePage";
 import LoginPage from "./pages/LoginPage";
+import MonEspacePage from "./pages/MonEspacePage";
 import NotFoundPage from "./pages/NotFoundPage";
 import RegisterPage from "./pages/RegisterPage";
 import SalleDetailPage from "./pages/SalleDetailPage";
 import SallesPage from "./pages/SallesPage";
+import ProtectedRoute from "./routes/ProtectedRoute";
 import RoleRoute from "./routes/RoleRoute";
 
 const GESTIONNAIRE = ["GESTIONNAIRE"];
@@ -58,11 +63,45 @@ function App() {
                     </RoleRoute>
                   }
                 />
+
                 <Route
-                  path="/gestion/utilisateurs"
+                  path="/mon-espace"
                   element={
-                    <RoleRoute roles={GESTIONNAIRE} staff>
-                      <GestionUtilisateursPage />
+                    <ProtectedRoute>
+                      <MonEspacePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/devenir-gestionnaire"
+                  element={
+                    <ProtectedRoute>
+                      <DevenirGestionnairePage />
+                    </ProtectedRoute>
+                  }
+                />
+
+                <Route
+                  path="/administration"
+                  element={
+                    <RoleRoute admin>
+                      <AdministrationPage />
+                    </RoleRoute>
+                  }
+                />
+                <Route
+                  path="/administration/utilisateurs"
+                  element={
+                    <RoleRoute admin>
+                      <UtilisateursAdminPage />
+                    </RoleRoute>
+                  }
+                />
+                <Route
+                  path="/administration/utilisateurs/:id"
+                  element={
+                    <RoleRoute admin>
+                      <UtilisateurDetailPage />
                     </RoleRoute>
                   }
                 />

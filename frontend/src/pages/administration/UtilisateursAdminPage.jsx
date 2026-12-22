@@ -1,4 +1,5 @@
 import {
+  Eye,
   Pencil,
   Plus,
   Search,
@@ -18,7 +19,7 @@ import {
 } from "../../api/utilisateurs";
 import Alert from "../../components/ui/Alert";
 import Badge from "../../components/ui/Badge";
-import Button from "../../components/ui/Button";
+import Button, { ButtonLink } from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import PageHeader from "../../components/ui/PageHeader";
@@ -30,7 +31,14 @@ import { useAuth } from "../../context/auth-context";
 const ROLES = [
   { value: "ETUDIANT", label: "Étudiant" },
   { value: "GESTIONNAIRE", label: "Gestionnaire" },
+  { value: "ADMIN", label: "Administrateur" },
 ];
+
+const ROLE_BADGES = {
+  ETUDIANT: "sand",
+  GESTIONNAIRE: "ink",
+  ADMIN: "warning",
+};
 
 const EMPTY_FORM = {
   email: "",
@@ -52,7 +60,7 @@ function formatDate(value) {
   );
 }
 
-export default function GestionUtilisateursPage() {
+export default function UtilisateursAdminPage() {
   const { show } = useToast();
   const { user: currentUser } = useAuth();
 
@@ -205,8 +213,8 @@ export default function GestionUtilisateursPage() {
         description="Créez, modifiez, désactivez ou supprimez les comptes de la plateforme. Cet écran est réservé au personnel d'administration."
         breadcrumbs={
           <>
-            <Link to="/gestion" className="hover:text-ink">
-              Espace gestionnaire
+            <Link to="/administration" className="hover:text-ink">
+              Administration
             </Link>
             <span aria-hidden="true">/</span>
             <span className="text-ink">Utilisateurs</span>
@@ -461,12 +469,15 @@ export default function GestionUtilisateursPage() {
                       </td>
                       <td className="px-5 py-4">
                         <Badge
-                          variant={
-                            utilisateur.role === "GESTIONNAIRE" ? "ink" : "sand"
-                          }
+                          variant={ROLE_BADGES[utilisateur.role] ?? "neutral"}
                         >
                           {roleLabel(utilisateur.role)}
                         </Badge>
+                        {utilisateur.is_staff && (
+                          <Badge variant="info" className="ml-1.5">
+                            Staff
+                          </Badge>
+                        )}
                         {utilisateur.is_superuser && (
                           <Badge variant="warning" className="ml-1.5">
                             Superuser
@@ -506,6 +517,14 @@ export default function GestionUtilisateursPage() {
                             </>
                           ) : (
                             <>
+                              <ButtonLink
+                                to={`/administration/utilisateurs/${utilisateur.id}`}
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Voir ${utilisateur.email}`}
+                              >
+                                <Eye size={14} aria-hidden="true" />
+                              </ButtonLink>
                               <Button
                                 size="sm"
                                 variant="secondary"
@@ -544,7 +563,7 @@ export default function GestionUtilisateursPage() {
 
       <p className="mt-4 flex items-center gap-2 text-xs text-muted">
         <UserRound size={13} aria-hidden="true" />
-        Seul le personnel d'administration (staff) peut accéder à cette page.
+        Seul un administrateur peut accéder à cette page.
       </p>
     </div>
   );
