@@ -11,8 +11,7 @@ from django.db import migrations, models
 
 
 class AddPostgresExclusionConstraint(migrations.AddConstraint):
-    """Applique la contrainte d'exclusion uniquement sur PostgreSQL.
-    """
+    """Applique la contrainte d'exclusion uniquement sur PostgreSQL."""
 
     def database_forwards(self, app_label, schema_editor, from_state, to_state):
         if schema_editor.connection.vendor == "postgresql":
