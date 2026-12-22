@@ -19,7 +19,7 @@ export default function SallesPage() {
     const controller = new AbortController();
     let active = true;
 
-    listSalles({ signal: controller.signal })
+    listSalles(undefined, { signal: controller.signal })
       .then((items) => {
         if (active) setSalles(items);
       })
