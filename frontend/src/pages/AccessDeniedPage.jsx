@@ -14,7 +14,7 @@ export default function AccessDeniedPage() {
         </p>
         <h1 className="mt-2 text-2xl font-bold text-ink">Accès refusé</h1>
         <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-muted">
-          Cette page est réservée aux comptes <strong>gestionnaire</strong>. Si
+          Vous n'avez pas les droits nécessaires pour accéder à cette page. Si
           vous pensez que c'est une erreur, contactez un administrateur.
         </p>
 

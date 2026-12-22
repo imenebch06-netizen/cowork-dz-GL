@@ -76,6 +76,7 @@ export default function AuthProvider({ children }) {
       loading,
       isAuthenticated: Boolean(user),
       isGestionnaire: user?.role === "GESTIONNAIRE",
+      isStaff: Boolean(user?.is_staff || user?.is_superuser),
       role: user?.role ?? null,
       login,
       register,

@@ -7,11 +7,12 @@ import AccessDeniedPage from "../pages/AccessDeniedPage";
  * Protège une route selon le rôle :
  * - sans session → /login (avec retour prévu) ;
  * - rôle insuffisant → écran 403 propre (pas de page blanche) ;
+ * - `staff` exige en plus un compte staff/superuser ;
  * - OK → contenu.
  *
  * <RoleRoute roles={["GESTIONNAIRE"]}>…</RoleRoute>
  */
-export default function RoleRoute({ roles = [], children }) {
+export default function RoleRoute({ roles = [], staff = false, children }) {
   const { user, loading } = useAuth();
   const location = useLocation();
 
@@ -24,6 +25,10 @@ export default function RoleRoute({ roles = [], children }) {
   }
 
   if (roles.length > 0 && !roles.includes(user.role)) {
+    return <AccessDeniedPage />;
+  }
+
+  if (staff && !user.is_staff && !user.is_superuser) {
     return <AccessDeniedPage />;
   }
 
