@@ -11,6 +11,8 @@ import HomePage from "./pages/HomePage";
 import LoginPage from "./pages/LoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import RegisterPage from "./pages/RegisterPage";
+import SalleDetailPage from "./pages/SalleDetailPage";
+import SallesPage from "./pages/SallesPage";
 import RoleRoute from "./routes/RoleRoute";
 
 const GESTIONNAIRE = ["GESTIONNAIRE"];
@@ -26,6 +28,8 @@ function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
+                <Route path="/salles" element={<SallesPage />} />
+                <Route path="/salles/:id" element={<SalleDetailPage />} />
                 <Route path="/403" element={<AccessDeniedPage />} />
                 <Route path="/accueil" element={<Navigate to="/" replace />} />
 

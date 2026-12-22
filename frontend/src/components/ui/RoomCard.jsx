@@ -1,4 +1,5 @@
 import { Building2, MapPin, Users } from "lucide-react";
+import { useState } from "react";
 import Badge from "./Badge";
 import Card from "./Card";
 
@@ -16,6 +17,9 @@ export default function RoomCard({
   ...props
 }) {
   const equipements = room?.equipements ?? [];
+  const [failedSrc, setFailedSrc] = useState(null);
+
+  const imageSrc = failedSrc === room?.image ? null : room?.image;
 
   return (
     <Card
@@ -25,10 +29,11 @@ export default function RoomCard({
       {...props}
     >
       <div className="relative flex h-40 items-center justify-center bg-sand-soft">
-        {room?.image ? (
+        {imageSrc ? (
           <img
-            src={room.image}
+            src={imageSrc}
             alt={room.nom ?? "Salle"}
+            onError={() => setFailedSrc(room.image)}
             className="h-full w-full object-cover"
           />
         ) : (
