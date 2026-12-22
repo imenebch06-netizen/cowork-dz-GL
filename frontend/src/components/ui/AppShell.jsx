@@ -1,4 +1,10 @@
-import { LayoutDashboard, LogIn, LogOut, UserPlus } from "lucide-react";
+import {
+  Building2,
+  LayoutDashboard,
+  LogIn,
+  LogOut,
+  UserPlus,
+} from "lucide-react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/auth-context";
 import Badge from "./Badge";
@@ -46,6 +52,16 @@ export default function AppShell() {
               {({ isActive }) => (
                 <>
                   Accueil
+                  <span className={navIndicator({ isActive })} />
+                </>
+              )}
+            </NavLink>
+
+            <NavLink to="/salles" className={navClass}>
+              {({ isActive }) => (
+                <>
+                  <Building2 size={14} aria-hidden="true" />
+                  Salles
                   <span className={navIndicator({ isActive })} />
                 </>
               )}

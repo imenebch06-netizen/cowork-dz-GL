@@ -3,6 +3,8 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -458,3 +460,91 @@ class ImageSalleApiTests(BaseSallesAPITestCase):
         self.assertFalse(
             ImageSalle.objects.filter(pk=self.image_principale.id).exists()
         )
+
+
+class SalleConsultationApiTests(BaseSallesAPITestCase):
+    """Consultation publique d'une salle active et confidentialité du propriétaire."""
+
+    def test_detail_public_contient_equipements_et_images_sans_email(self):
+        self.salle_active.equipements.add(self.equipement_wifi, self.equipement_tv)
+        ImageSalle.objects.create(
+            salle=self.salle_active,
+            url="https://example.com/active.jpg",
+            legende="Vue principale",
+            est_principale=True,
+        )
+
+        response = self.client.get(f"/api/salles/{self.salle_active.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("equipements", response.data)
+        self.assertIn("images", response.data)
+        self.assertEqual(len(response.data["equipements"]), 2)
+        self.assertEqual(len(response.data["images"]), 1)
+        self.assertEqual(str(response.data["proprietaire"]), str(self.gestionnaire.id))
+        self.assertNotIn(self.gestionnaire.email, str(response.data))
+
+    def test_detail_inactive_404_pour_anonyme_etudiant_et_autre_gestionnaire(self):
+        url = f"/api/salles/{self.salle_inactive.id}/"
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_404_NOT_FOUND)
+
+        for user in (self.etudiant, self.autre_gestionnaire):
+            with self.subTest(user=user.email):
+                self.client.force_authenticate(user=user)
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+                self.client.force_authenticate(user=None)
+
+
+class SalleAntiNPlusOneApiTests(APITestCase):
+    """La liste des salles reste à nombre de requêtes SQL constant."""
+
+    def setUp(self):
+        self.gestionnaire = User.objects.create_user(
+            email="perf@example.com",
+            password="Password123!",
+            nom="Perf",
+            prenom="Test",
+            role="GESTIONNAIRE",
+        )
+        self.equipements = [
+            Equipement.objects.create(nom=f"Équipement {i}", categorie="CONFORT")
+            for i in range(2)
+        ]
+
+    def _creer_salles(self, count, debut=0):
+        for index in range(debut, debut + count):
+            salle = Salle.objects.create(
+                proprietaire=self.gestionnaire,
+                nom=f"Salle {index}",
+                capacite=4 + index,
+                tarif_horaire=Decimal("1000.00"),
+                est_active=True,
+            )
+            salle.equipements.add(*self.equipements)
+            for image_index in range(2):
+                ImageSalle.objects.create(
+                    salle=salle,
+                    url=f"https://example.com/salle-{index}-{image_index}.jpg",
+                    legende=f"Vue {image_index}",
+                    est_principale=image_index == 0,
+                    ordre=image_index,
+                )
+
+    def _compter_requetes_liste(self):
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get("/api/salles/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return len(queries), len(response.data)
+
+    def test_liste_reste_a_requetes_constantes_quand_le_catalogue_grandit(self):
+        self._creer_salles(2)
+        requetes_deux, total_deux = self._compter_requetes_liste()
+        self.assertEqual(total_deux, 2)
+
+        self._creer_salles(3, debut=2)
+        requetes_cinq, total_cinq = self._compter_requetes_liste()
+        self.assertEqual(total_cinq, 5)
+
+        self.assertEqual(requetes_deux, requetes_cinq)
+        self.assertLessEqual(requetes_cinq, 5)
