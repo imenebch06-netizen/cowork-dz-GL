@@ -50,6 +50,22 @@ class IsStaff(BasePermission):
         return bool(user.is_staff or user.is_superuser)
 
 
+class IsAdmin(BasePermission):
+    """Réserve l'accès aux administrateurs de la plateforme."""
+
+    message = "Cette action est réservée aux administrateurs."
+
+    def has_permission(self, request, view):
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            return False
+        return bool(
+            user.is_staff
+            or user.is_superuser
+            or getattr(user, "role", None) == RoleUtilisateur.ADMIN
+        )
+
+
 class IsOwner(BasePermission):
     """Exige que l'utilisateur authentifié soit propriétaire de l'objet.
 

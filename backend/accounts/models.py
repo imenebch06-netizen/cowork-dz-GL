@@ -2,6 +2,7 @@
 
 import uuid
 
+from django.conf import settings
 from django.contrib.auth.models import (
     AbstractBaseUser,
     BaseUserManager,
@@ -15,6 +16,15 @@ class RoleUtilisateur(models.TextChoices):
 
     ETUDIANT = "ETUDIANT", "Étudiant"
     GESTIONNAIRE = "GESTIONNAIRE", "Gestionnaire"
+    ADMIN = "ADMIN", "Administrateur"
+
+
+class StatutDemande(models.TextChoices):
+    """États d'une demande pour devenir gestionnaire."""
+
+    EN_ATTENTE = "EN_ATTENTE", "En attente"
+    APPROUVEE = "APPROUVEE", "Approuvée"
+    REFUSEE = "REFUSEE", "Refusée"
 
 
 class UserManager(BaseUserManager):
@@ -90,6 +100,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         """Indique si l'utilisateur possède le rôle gestionnaire."""
         return self.role == RoleUtilisateur.GESTIONNAIRE
 
+    def est_admin(self):
+        """Indique si l'utilisateur possède le rôle administrateur."""
+        return self.role == RoleUtilisateur.ADMIN
+
     def get_full_name(self):
         """Retourne le prénom suivi du nom."""
         return f"{self.prenom} {self.nom}".strip()
@@ -97,3 +111,56 @@ class User(AbstractBaseUser, PermissionsMixin):
     def get_short_name(self):
         """Retourne le prénom de l'utilisateur."""
         return self.prenom
+
+
+class DemandeGestionnaire(models.Model):
+    """Demande d'un utilisateur pour obtenir le rôle gestionnaire.
+
+    Elle est instruite par un administrateur après examen du registre de
+    commerce fourni.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    utilisateur = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="demandes_gestionnaire",
+        db_index=True,
+    )
+    registre_commerce = models.FileField(
+        "registre de commerce",
+        upload_to="registres_commerce/%Y/%m/",
+        help_text="Justificatif (PDF, PNG, JPEG ou WEBP, 5 Mo maximum).",
+    )
+    statut = models.CharField(
+        max_length=20,
+        choices=StatutDemande.choices,
+        default=StatutDemande.EN_ATTENTE,
+        db_index=True,
+    )
+    motif_refus = models.TextField(blank=True, default="")
+    date_demande = models.DateTimeField(auto_now_add=True)
+    date_traitement = models.DateTimeField(null=True, blank=True)
+    traite_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="demandes_gestionnaire_traitees",
+    )
+
+    class Meta:
+        verbose_name = "demande de gestionnaire"
+        verbose_name_plural = "demandes de gestionnaire"
+        db_table = "demandes_gestionnaire"
+        ordering = ["-date_demande"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["utilisateur"],
+                condition=models.Q(statut=StatutDemande.EN_ATTENTE),
+                name="uniq_demande_gestionnaire_en_attente",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.utilisateur.email} - {self.get_statut_display()}"

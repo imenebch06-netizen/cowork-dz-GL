@@ -1,9 +1,15 @@
 """Logique métier d'authentification et de gestion des comptes."""
 
 from django.contrib.auth import authenticate
+from django.db import transaction
+from django.db.models import Count, Q
+from django.utils import timezone
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import RoleUtilisateur, User
+from reservations.models import Reservation, StatutReservation
+from salles.models import Salle
+
+from .models import DemandeGestionnaire, RoleUtilisateur, StatutDemande, User
 
 
 class InvalidCredentialsError(Exception):
@@ -28,6 +34,26 @@ class LastSuperuserError(UserManagementError):
 
 class RelatedDataError(UserManagementError):
     """Suppression refusée : le compte possède encore des données liées."""
+
+
+class AdminRoleError(UserManagementError):
+    """Seul un superutilisateur peut attribuer le rôle administrateur."""
+
+
+class DemandeGestionnaireError(Exception):
+    """Base des erreurs métier sur les demandes de gestionnaire."""
+
+
+class RoleIncompatibleError(DemandeGestionnaireError):
+    """Le rôle actuel de l'utilisateur ne permet pas la demande."""
+
+
+class DemandeDejaEnAttenteError(DemandeGestionnaireError):
+    """Une demande en attente existe déjà pour cet utilisateur."""
+
+
+class DemandeDejaTraiteeError(DemandeGestionnaireError):
+    """La demande a déjà été approuvée ou refusée."""
 
 
 def register_user(*, email, password, nom, prenom):
@@ -57,14 +83,21 @@ def issue_tokens_for_user(user):
     }
 
 
-def create_user_account(*, email, password, nom, prenom, role=None, is_active=True):
+def create_user_account(
+    *, email, password, nom, prenom, role=None, is_active=True, acteur=None
+):
     """Crée un compte depuis l'administration (mot de passe haché en Argon2)."""
+    role = role or RoleUtilisateur.ETUDIANT
+    if role == RoleUtilisateur.ADMIN and (acteur is None or not acteur.is_superuser):
+        raise AdminRoleError(
+            "Seul un superutilisateur peut attribuer le rôle administrateur."
+        )
     return User.objects.create_user(
         email=email,
         password=password,
         nom=nom,
         prenom=prenom,
-        role=role or RoleUtilisateur.ETUDIANT,
+        role=role,
         is_active=is_active,
     )
 
@@ -76,6 +109,11 @@ def update_user_account(utilisateur, *, acteur, donnees):
     if utilisateur.is_superuser and not acteur.is_superuser:
         raise CannotManageSuperuserError(
             "Seul un superutilisateur peut modifier un superutilisateur."
+        )
+
+    if donnees.get("role") == RoleUtilisateur.ADMIN and not acteur.is_superuser:
+        raise AdminRoleError(
+            "Seul un superutilisateur peut attribuer le rôle administrateur."
         )
 
     if utilisateur.pk == acteur.pk and donnees.get("is_active") is False:
@@ -127,3 +165,209 @@ def delete_user_account(utilisateur, *, acteur):
         )
 
     utilisateur.delete()
+
+
+def soumettre_demande_gestionnaire(*, utilisateur, registre_commerce):
+    """Crée une demande de rôle gestionnaire en attente d'approbation."""
+    if utilisateur.est_gestionnaire():
+        raise RoleIncompatibleError("Vous êtes déjà gestionnaire.")
+    if utilisateur.est_admin():
+        raise RoleIncompatibleError(
+            "Un administrateur ne peut pas demander le rôle gestionnaire."
+        )
+    if DemandeGestionnaire.objects.filter(
+        utilisateur=utilisateur, statut=StatutDemande.EN_ATTENTE
+    ).exists():
+        raise DemandeDejaEnAttenteError(
+            "Une demande est déjà en attente de traitement."
+        )
+    return DemandeGestionnaire.objects.create(
+        utilisateur=utilisateur,
+        registre_commerce=registre_commerce,
+    )
+
+
+def _verifier_demande_en_attente(demande):
+    if demande.statut != StatutDemande.EN_ATTENTE:
+        raise DemandeDejaTraiteeError("Cette demande a déjà été traitée.")
+
+
+@transaction.atomic
+def approuver_demande_gestionnaire(demande, *, acteur):
+    """Approuve la demande et promeut l'utilisateur au rôle gestionnaire."""
+    _verifier_demande_en_attente(demande)
+    utilisateur = User.objects.select_for_update().get(pk=demande.utilisateur_id)
+
+    demande.statut = StatutDemande.APPROUVEE
+    demande.date_traitement = timezone.now()
+    demande.traite_par = acteur
+    demande.save(update_fields=["statut", "date_traitement", "traite_par"])
+
+    utilisateur.role = RoleUtilisateur.GESTIONNAIRE
+    utilisateur.save(update_fields=["role"])
+    return demande
+
+
+@transaction.atomic
+def refuser_demande_gestionnaire(demande, *, acteur, motif_refus):
+    """Refuse la demande avec un motif obligatoire."""
+    _verifier_demande_en_attente(demande)
+    motif = (motif_refus or "").strip()
+    if not motif:
+        raise DemandeGestionnaireError("Le motif de refus est obligatoire.")
+
+    demande.statut = StatutDemande.REFUSEE
+    demande.motif_refus = motif
+    demande.date_traitement = timezone.now()
+    demande.traite_par = acteur
+    demande.save(
+        update_fields=["statut", "motif_refus", "date_traitement", "traite_par"]
+    )
+    return demande
+
+
+def _resume_salle(salle):
+    return {
+        "id": str(salle.id),
+        "nom": salle.nom,
+        "type_salle": salle.type_salle,
+        "capacite": salle.capacite,
+        "tarif_horaire": str(salle.tarif_horaire),
+        "ville": salle.ville,
+        "est_active": salle.est_active,
+        "reservations_total": salle.reservations_total,
+        "reservations_actives": salle.reservations_actives,
+    }
+
+
+def _resume_reservation(reservation):
+    return {
+        "id": str(reservation.id),
+        "salle": {
+            "id": str(reservation.salle_id),
+            "nom": reservation.salle.nom,
+            "ville": reservation.salle.ville,
+        },
+        "etudiant": reservation.etudiant.email,
+        "debut": reservation.debut.isoformat() if reservation.debut else None,
+        "fin": reservation.fin.isoformat() if reservation.fin else None,
+        "statut": reservation.statut,
+        "statut_display": reservation.get_statut_display(),
+        "tarif_final": (
+            str(reservation.tarif_final)
+            if reservation.tarif_final is not None
+            else None
+        ),
+        "duree_minutes": reservation.duree_minutes,
+    }
+
+
+def _compteur_reservations(queryset):
+    return queryset.aggregate(
+        total=Count("id"),
+        a_venir=Count("id", filter=Q(statut=StatutReservation.A_VENIR)),
+        en_cours=Count("id", filter=Q(statut=StatutReservation.EN_COURS)),
+        terminees=Count("id", filter=Q(statut=StatutReservation.TERMINEE)),
+        annulees=Count("id", filter=Q(statut=StatutReservation.ANNULEE)),
+    )
+
+
+def construire_fiche_utilisateur(utilisateur):
+    """Assemble le profil détaillé et les agrégats d'un utilisateur."""
+    salles = (
+        utilisateur.salles.annotate(
+            reservations_total=Count("reservations"),
+            reservations_actives=Count(
+                "reservations",
+                filter=Q(reservations__statut__in=Reservation.STATUTS_ACTIFS),
+            ),
+        )
+        .order_by("nom")
+        .all()
+    )
+
+    reservations = (
+        Reservation.objects.filter(
+            Q(etudiant=utilisateur) | Q(salle__proprietaire=utilisateur)
+        )
+        .select_related("salle", "etudiant")
+        .order_by("-debut")
+    )
+
+    demandes = list(utilisateur.demandes_gestionnaire.order_by("-date_demande"))
+    demande = demandes[0] if demandes else None
+    en_attente = sum(1 for item in demandes if item.statut == StatutDemande.EN_ATTENTE)
+
+    return {
+        "id": str(utilisateur.id),
+        "email": utilisateur.email,
+        "nom": utilisateur.nom,
+        "prenom": utilisateur.prenom,
+        "role": utilisateur.role,
+        "is_active": utilisateur.is_active,
+        "is_staff": utilisateur.is_staff,
+        "is_superuser": utilisateur.is_superuser,
+        "date_creation": utilisateur.date_creation,
+        "last_login": utilisateur.last_login,
+        "statistiques": {
+            "salles": {
+                "total": len(salles),
+                "actives": sum(1 for salle in salles if salle.est_active),
+                "inactives": sum(1 for salle in salles if not salle.est_active),
+            },
+            "reservations": _compteur_reservations(reservations),
+            "demandes_gestionnaire": {
+                "total": len(demandes),
+                "en_attente": en_attente,
+            },
+        },
+        "salles": [_resume_salle(salle) for salle in salles],
+        "reservations_recentes": [
+            _resume_reservation(reservation) for reservation in reservations[:10]
+        ],
+        "demande_gestionnaire": (
+            {
+                "id": str(demande.id),
+                "statut": demande.statut,
+                "statut_display": demande.get_statut_display(),
+                "motif_refus": demande.motif_refus,
+                "date_demande": demande.date_demande,
+                "date_traitement": demande.date_traitement,
+                "registre_commerce": (
+                    demande.registre_commerce.url if demande.registre_commerce else None
+                ),
+            }
+            if demande
+            else None
+        ),
+    }
+
+
+def construire_statistiques_globales():
+    """Agrège les indicateurs de la plateforme pour le tableau de bord admin."""
+    utilisateurs = User.objects.aggregate(
+        total=Count("id"),
+        etudiants=Count("id", filter=Q(role=RoleUtilisateur.ETUDIANT)),
+        gestionnaires=Count("id", filter=Q(role=RoleUtilisateur.GESTIONNAIRE)),
+        admins=Count("id", filter=Q(role=RoleUtilisateur.ADMIN)),
+        actifs=Count("id", filter=Q(is_active=True)),
+    )
+    salles = Salle.objects.aggregate(
+        total=Count("id"),
+        actives=Count("id", filter=Q(est_active=True)),
+        inactives=Count("id", filter=Q(est_active=False)),
+    )
+    reservations = _compteur_reservations(Reservation.objects.all())
+    demandes = DemandeGestionnaire.objects.aggregate(
+        total=Count("id"),
+        en_attente=Count("id", filter=Q(statut=StatutDemande.EN_ATTENTE)),
+        approuvees=Count("id", filter=Q(statut=StatutDemande.APPROUVEE)),
+        refusees=Count("id", filter=Q(statut=StatutDemande.REFUSEE)),
+    )
+
+    return {
+        "utilisateurs": utilisateurs,
+        "salles": salles,
+        "reservations": reservations,
+        "demandes_gestionnaire": demandes,
+    }

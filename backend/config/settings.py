@@ -215,6 +215,10 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# Fichiers envoyés par les utilisateurs (registres de commerce).
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # CORS : le front local et l'URL Vercel de production sont fournis par l'env.
@@ -293,6 +297,24 @@ SPECTACULAR_SETTINGS = {
             "description": (
                 "Gestion des comptes (liste, création, modification, "
                 "suppression), réservée au personnel d'administration."
+            ),
+        },
+        {
+            "name": "Demandes gestionnaire",
+            "description": (
+                "Dépôt du registre de commerce et instruction des demandes "
+                "pour devenir gestionnaire."
+            ),
+        },
+        {
+            "name": "Administration",
+            "description": "Indicateurs globaux de la plateforme.",
+        },
+        {
+            "name": "Réservations",
+            "description": (
+                "Consultation des réservations par les étudiants, les "
+                "gestionnaires et les administrateurs."
             ),
         },
         {

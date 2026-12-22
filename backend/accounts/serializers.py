@@ -1,9 +1,14 @@
 """Serializers REST du module comptes."""
 
+from pathlib import Path
+
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
-from .models import User
+from .models import DemandeGestionnaire, User
+
+TAILLE_MAX_REGISTRE = 5 * 1024 * 1024
+EXTENSIONS_REGISTRE = {".pdf", ".png", ".jpg", ".jpeg", ".webp"}
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -112,3 +117,87 @@ class LoginResponseSerializer(serializers.Serializer):
     access = serializers.CharField(read_only=True)
     refresh = serializers.CharField(read_only=True)
     user = UserSerializer(read_only=True)
+
+
+class UserDetailSerializer(UserSerializer):
+    """Fiche administration d'un utilisateur, avec agrégats d'activité."""
+
+    statistiques = serializers.DictField(read_only=True)
+    salles = serializers.ListField(child=serializers.DictField(), read_only=True)
+    reservations_recentes = serializers.ListField(
+        child=serializers.DictField(), read_only=True
+    )
+    demande_gestionnaire = serializers.DictField(allow_null=True, read_only=True)
+
+    class Meta(UserSerializer.Meta):
+        fields = UserSerializer.Meta.fields + (
+            "statistiques",
+            "salles",
+            "reservations_recentes",
+            "demande_gestionnaire",
+        )
+        read_only_fields = fields
+
+
+class DemandeGestionnaireSerializer(serializers.ModelSerializer):
+    """Représentation d'une demande pour devenir gestionnaire."""
+
+    utilisateur = UserSerializer(read_only=True)
+    traite_par = UserSerializer(read_only=True)
+    statut_display = serializers.CharField(source="get_statut_display", read_only=True)
+
+    class Meta:
+        model = DemandeGestionnaire
+        fields = (
+            "id",
+            "utilisateur",
+            "registre_commerce",
+            "statut",
+            "statut_display",
+            "motif_refus",
+            "date_demande",
+            "date_traitement",
+            "traite_par",
+        )
+        read_only_fields = fields
+
+
+class DemandeGestionnaireCreateSerializer(serializers.ModelSerializer):
+    """Dépôt d'une demande : registre de commerce uniquement."""
+
+    class Meta:
+        model = DemandeGestionnaire
+        fields = ("registre_commerce",)
+
+    def validate_registre_commerce(self, value):
+        if value.size > TAILLE_MAX_REGISTRE:
+            raise serializers.ValidationError(
+                "Le registre de commerce ne doit pas dépasser 5 Mo."
+            )
+        extension = Path(value.name).suffix.lower()
+        if extension not in EXTENSIONS_REGISTRE:
+            raise serializers.ValidationError(
+                "Format non pris en charge : PDF, PNG, JPEG ou WEBP attendu."
+            )
+        return value
+
+
+class DemandeRefusSerializer(serializers.Serializer):
+    """Motif obligatoire pour refuser une demande."""
+
+    motif_refus = serializers.CharField(
+        max_length=1000,
+        error_messages={
+            "blank": "Le motif de refus est obligatoire.",
+            "required": "Le motif de refus est obligatoire.",
+        },
+    )
+
+
+class AdministrationStatsSerializer(serializers.Serializer):
+    """Agrégats globaux affichés sur le tableau de bord administrateur."""
+
+    utilisateurs = serializers.DictField()
+    salles = serializers.DictField()
+    reservations = serializers.DictField()
+    demandes_gestionnaire = serializers.DictField()

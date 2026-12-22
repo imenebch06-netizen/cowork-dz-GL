@@ -1,5 +1,7 @@
 """Routage principal de l'API DZ-Cowork."""
 
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.types import OpenApiTypes
@@ -36,6 +38,7 @@ urlpatterns = [
     path("api/auth/", include("accounts.urls")),
     path("api/", include("accounts.urls_utilisateurs")),
     path("api/", include("salles.urls")),
+    path("api/", include("reservations.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
         "docs/",
@@ -44,3 +47,6 @@ urlpatterns = [
     ),
     path("redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

@@ -1,33 +1,49 @@
 """Vues REST d'authentification (inscription, connexion et profil)."""
 
+from django.db import IntegrityError
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
-from rest_framework import filters, status, viewsets
+from rest_framework import filters, mixins, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenRefreshView as SimpleJWTTokenRefreshView
 
-from .models import User
-from .permissions import IsStaff, get_current_user
+from .models import DemandeGestionnaire, User
+from .permissions import IsAdmin, get_current_user
 from .serializers import (
+    AdministrationStatsSerializer,
+    DemandeGestionnaireCreateSerializer,
+    DemandeGestionnaireSerializer,
+    DemandeRefusSerializer,
     LoginResponseSerializer,
     LoginSerializer,
     RegisterSerializer,
     UserAdminSerializer,
+    UserDetailSerializer,
     UserSerializer,
 )
 from .services import (
+    AdminRoleError,
     CannotManageSuperuserError,
+    DemandeDejaEnAttenteError,
+    DemandeDejaTraiteeError,
     InvalidCredentialsError,
     LastSuperuserError,
     RelatedDataError,
+    RoleIncompatibleError,
     SelfAccountActionError,
+    approuver_demande_gestionnaire,
     authenticate_user,
+    construire_fiche_utilisateur,
+    construire_statistiques_globales,
     create_user_account,
     delete_user_account,
     issue_tokens_for_user,
+    refuser_demande_gestionnaire,
     register_user,
+    soumettre_demande_gestionnaire,
     update_user_account,
 )
 
@@ -148,10 +164,14 @@ class Conflict(APIException):
     retrieve=extend_schema(
         tags=["Utilisateurs"],
         summary="Consulter un utilisateur",
+        description=(
+            "Retourne la fiche complète : profil, statistiques, salles du "
+            "gestionnaire, réservations récentes et dernière demande de rôle."
+        ),
         responses={
-            200: UserSerializer,
+            200: UserDetailSerializer,
             401: OpenApiResponse(description="Authentification requise."),
-            403: OpenApiResponse(description="Personnel d'administration requis."),
+            403: OpenApiResponse(description="Administrateur requis."),
             404: OpenApiResponse(description="Utilisateur introuvable."),
         },
     ),
@@ -191,9 +211,9 @@ class Conflict(APIException):
     ),
 )
 class UtilisateurViewSet(viewsets.ModelViewSet):
-    """CRUD des comptes, réservé au personnel d'administration."""
+    """CRUD des comptes, réservé aux administrateurs."""
 
-    permission_classes = [IsStaff]
+    permission_classes = [IsAdmin]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ("email", "nom", "prenom")
     ordering_fields = ("email", "nom", "prenom", "role", "date_creation")
@@ -210,14 +230,23 @@ class UtilisateurViewSet(viewsets.ModelViewSet):
         return queryset
 
     def get_serializer_class(self):
-        if self.action in {"list", "retrieve"}:
+        if self.action == "list":
             return UserSerializer
         return UserAdminSerializer
+
+    def retrieve(self, request, *args, **kwargs):
+        utilisateur = self.get_object()
+        return Response(construire_fiche_utilisateur(utilisateur))
 
     def perform_create(self, serializer):
         donnees = dict(serializer.validated_data)
         password = donnees.pop("password")
-        serializer.instance = create_user_account(password=password, **donnees)
+        try:
+            serializer.instance = create_user_account(
+                password=password, acteur=self.request.user, **donnees
+            )
+        except AdminRoleError as exc:
+            raise PermissionDenied(str(exc)) from exc
 
     def perform_update(self, serializer):
         donnees = dict(serializer.validated_data)
@@ -228,6 +257,8 @@ class UtilisateurViewSet(viewsets.ModelViewSet):
                 donnees=donnees,
             )
         except CannotManageSuperuserError as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except AdminRoleError as exc:
             raise PermissionDenied(str(exc)) from exc
         except (SelfAccountActionError, LastSuperuserError) as exc:
             raise ValidationError({"detail": str(exc)}) from exc
@@ -241,3 +272,146 @@ class UtilisateurViewSet(viewsets.ModelViewSet):
             raise ValidationError({"detail": str(exc)}) from exc
         except RelatedDataError as exc:
             raise Conflict(str(exc)) from exc
+
+
+@extend_schema_view(
+    list=extend_schema(
+        tags=["Demandes gestionnaire"],
+        summary="Lister les demandes de gestionnaire",
+        description=(
+            "Un administrateur voit toutes les demandes (filtre `statut`) ; "
+            "un utilisateur ne voit que les siennes."
+        ),
+        responses={200: DemandeGestionnaireSerializer(many=True)},
+    ),
+    retrieve=extend_schema(
+        tags=["Demandes gestionnaire"],
+        summary="Consulter une demande de gestionnaire",
+        responses={200: DemandeGestionnaireSerializer},
+    ),
+    create=extend_schema(
+        tags=["Demandes gestionnaire"],
+        summary="Demander le rôle gestionnaire",
+        description=(
+            "Envoie le registre de commerce (multipart/form-data). La demande "
+            "est ensuite approuvée ou refusée par un administrateur."
+        ),
+        request=DemandeGestionnaireCreateSerializer,
+        responses={
+            201: DemandeGestionnaireSerializer,
+            400: OpenApiResponse(description="Demande invalide ou déjà en attente."),
+            401: OpenApiResponse(description="Authentification requise."),
+        },
+    ),
+)
+class DemandeGestionnaireViewSet(
+    mixins.CreateModelMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Dépôt et instruction des demandes pour devenir gestionnaire."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return DemandeGestionnaire.objects.none()
+        utilisateur = self.request.user
+        queryset = DemandeGestionnaire.objects.select_related(
+            "utilisateur", "traite_par"
+        )
+        if (
+            utilisateur.is_staff
+            or utilisateur.is_superuser
+            or utilisateur.role == "ADMIN"
+        ):
+            statut = self.request.query_params.get("statut")
+            if statut:
+                queryset = queryset.filter(statut=statut)
+            return queryset
+        return queryset.filter(utilisateur=utilisateur)
+
+    def get_serializer_class(self):
+        if self.action == "create":
+            return DemandeGestionnaireCreateSerializer
+        return DemandeGestionnaireSerializer
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            demande = soumettre_demande_gestionnaire(
+                utilisateur=request.user,
+                registre_commerce=serializer.validated_data["registre_commerce"],
+            )
+        except (RoleIncompatibleError, DemandeDejaEnAttenteError) as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        except IntegrityError as exc:
+            raise ValidationError(
+                {"detail": "Une demande est déjà en attente de traitement."}
+            ) from exc
+        output = DemandeGestionnaireSerializer(
+            demande, context=self.get_serializer_context()
+        )
+        return Response(output.data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        tags=["Demandes gestionnaire"],
+        summary="Approuver une demande",
+        request=None,
+        responses={
+            200: DemandeGestionnaireSerializer,
+            400: OpenApiResponse(description="Demande déjà traitée."),
+            403: OpenApiResponse(description="Administrateur requis."),
+            404: OpenApiResponse(description="Demande introuvable."),
+        },
+    )
+    @action(detail=True, methods=["post"], permission_classes=[IsAdmin])
+    def approuver(self, request, pk=None):
+        demande = self.get_object()
+        try:
+            approuver_demande_gestionnaire(demande, acteur=request.user)
+        except DemandeDejaTraiteeError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        return Response(self.get_serializer(demande).data)
+
+    @extend_schema(
+        tags=["Demandes gestionnaire"],
+        summary="Refuser une demande",
+        request=DemandeRefusSerializer,
+        responses={
+            200: DemandeGestionnaireSerializer,
+            400: OpenApiResponse(description="Motif manquant ou demande déjà traitée."),
+            403: OpenApiResponse(description="Administrateur requis."),
+            404: OpenApiResponse(description="Demande introuvable."),
+        },
+    )
+    @action(detail=True, methods=["post"], permission_classes=[IsAdmin])
+    def refuser(self, request, pk=None):
+        demande = self.get_object()
+        serializer = DemandeRefusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            refuser_demande_gestionnaire(
+                demande,
+                acteur=request.user,
+                motif_refus=serializer.validated_data["motif_refus"],
+            )
+        except DemandeDejaTraiteeError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        return Response(self.get_serializer(demande).data)
+
+
+class AdministrationStatsView(APIView):
+    """Indicateurs globaux de la plateforme pour le tableau de bord admin."""
+
+    permission_classes = [IsAdmin]
+
+    @extend_schema(
+        tags=["Administration"],
+        summary="Statistiques globales de la plateforme",
+        responses={200: AdministrationStatsSerializer},
+    )
+    def get(self, request):
+        return Response(construire_statistiques_globales())

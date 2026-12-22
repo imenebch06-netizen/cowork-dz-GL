@@ -1,16 +1,24 @@
 """Tests d'authentification, de rôles et de permissions (US-01 à US-03)."""
 
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotAuthenticated
 from rest_framework.response import Response
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.views import APIView
 
-from accounts.models import RoleUtilisateur, User
+from accounts.models import (
+    DemandeGestionnaire,
+    RoleUtilisateur,
+    StatutDemande,
+    User,
+)
 from accounts.permissions import (
     IsGestionnaire,
     IsGestionnaireOwner,
@@ -19,6 +27,7 @@ from accounts.permissions import (
     get_current_user,
     require_role,
 )
+from reservations.models import Reservation
 from salles.models import Salle
 
 pytestmark = pytest.mark.django_db
@@ -524,17 +533,19 @@ def superuser():
 
 
 @pytest.fixture
-def client_staff(api_client, staff):
+def client_staff(staff):
     """Client DRF authentifié en tant que staff."""
-    api_client.force_authenticate(staff)
-    return api_client
+    client = APIClient()
+    client.force_authenticate(staff)
+    return client
 
 
 @pytest.fixture
-def client_superuser(api_client, superuser):
+def client_superuser(superuser):
     """Client DRF authentifié en tant que superutilisateur."""
-    api_client.force_authenticate(superuser)
-    return api_client
+    client = APIClient()
+    client.force_authenticate(superuser)
+    return client
 
 
 def user_payload(**overrides):
@@ -755,3 +766,286 @@ def test_users_list_can_filter_by_role_and_search(client_staff, etudiant, gestio
     by_search = client_staff.get(f"{USERS_URL}?search=amine")
     assert by_search.status_code == status.HTTP_200_OK
     assert [item["email"] for item in by_search.json()] == [etudiant.email]
+
+
+# Rôle ADMIN, fiche utilisateur et demandes de gestionnaire
+
+DEMANDES_URL = "/api/demandes-gestionnaire/"
+STATS_URL = "/api/administration/statistiques/"
+
+
+@pytest.fixture
+def admin():
+    """Un administrateur applicatif (rôle ADMIN, sans is_staff)."""
+    return User.objects.create_user(
+        email="admin@example.dz",
+        password=STRONG_PASSWORD,
+        nom="Admin",
+        prenom="App",
+        role=RoleUtilisateur.ADMIN,
+    )
+
+
+@pytest.fixture
+def client_admin(admin):
+    """Client DRF authentifié en tant qu'administrateur."""
+    client = APIClient()
+    client.force_authenticate(admin)
+    return client
+
+
+@pytest.fixture
+def client_etudiant(etudiant):
+    """Client DRF authentifié en tant qu'étudiant."""
+    client = APIClient()
+    client.force_authenticate(etudiant)
+    return client
+
+
+def registre_pdf(name="registre.pdf"):
+    """Fichier de registre de commerce valide pour les tests."""
+    return SimpleUploadedFile(name, b"%PDF-1.4 contenu", content_type="application/pdf")
+
+
+def test_admin_role_grants_user_management_access(client_admin):
+    response = client_admin.get(USERS_URL)
+
+    assert response.status_code == status.HTTP_200_OK
+
+
+def test_staff_cannot_assign_admin_role(client_staff, etudiant):
+    response = client_staff.patch(
+        f"{USERS_URL}{etudiant.id}/",
+        {"role": RoleUtilisateur.ADMIN},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    etudiant.refresh_from_db()
+    assert etudiant.role == RoleUtilisateur.ETUDIANT
+
+
+def test_superuser_can_assign_admin_role(api_client, superuser, etudiant):
+    api_client.force_authenticate(superuser)
+
+    response = api_client.patch(
+        f"{USERS_URL}{etudiant.id}/",
+        {"role": RoleUtilisateur.ADMIN},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    etudiant.refresh_from_db()
+    assert etudiant.role == RoleUtilisateur.ADMIN
+
+
+def test_etudiant_cannot_read_another_user_detail(api_client, etudiant, gestionnaire):
+    api_client.force_authenticate(etudiant)
+
+    response = api_client.get(f"{USERS_URL}{gestionnaire.id}/")
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_user_detail_includes_stats_salles_and_reservations(
+    client_admin, gestionnaire, etudiant
+):
+    salle = Salle.objects.create(
+        proprietaire=gestionnaire,
+        nom="Salle A",
+        capacite=6,
+        tarif_horaire="200.00",
+    )
+    debut = timezone.now() + timedelta(days=1)
+    Reservation.objects.create(
+        etudiant=etudiant,
+        salle=salle,
+        debut=debut,
+        fin=debut + timedelta(hours=2),
+    )
+
+    response = client_admin.get(f"{USERS_URL}{gestionnaire.id}/")
+
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert data["statistiques"]["salles"] == {
+        "total": 1,
+        "actives": 1,
+        "inactives": 0,
+    }
+    assert data["salles"][0]["nom"] == "Salle A"
+    assert data["statistiques"]["reservations"]["total"] == 1
+    assert data["reservations_recentes"][0]["salle"]["nom"] == "Salle A"
+    assert data["demande_gestionnaire"] is None
+
+
+def test_etudiant_soumet_demande_gestionnaire(client_etudiant, etudiant):
+    response = client_etudiant.post(
+        DEMANDES_URL,
+        {"registre_commerce": registre_pdf()},
+        format="multipart",
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    data = response.json()
+    assert data["statut"] == StatutDemande.EN_ATTENTE
+    assert data["utilisateur"]["email"] == etudiant.email
+    assert data["registre_commerce"].endswith(".pdf")
+    assert DemandeGestionnaire.objects.filter(
+        utilisateur=etudiant, statut=StatutDemande.EN_ATTENTE
+    ).exists()
+
+
+def test_second_demande_en_attente_refusee(client_etudiant):
+    payload = {"registre_commerce": registre_pdf()}
+    assert (
+        client_etudiant.post(DEMANDES_URL, payload, format="multipart").status_code
+        == status.HTTP_201_CREATED
+    )
+
+    response = client_etudiant.post(
+        DEMANDES_URL,
+        {"registre_commerce": registre_pdf("autre.pdf")},
+        format="multipart",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "detail" in response.json()
+
+
+def test_gestionnaire_ne_peut_pas_soumettre_de_demande(api_client, gestionnaire):
+    api_client.force_authenticate(gestionnaire)
+
+    response = api_client.post(
+        DEMANDES_URL,
+        {"registre_commerce": registre_pdf()},
+        format="multipart",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+def test_registre_au_format_invalide_refuse(client_etudiant):
+    fichier = SimpleUploadedFile("registre.txt", b"texte", content_type="text/plain")
+
+    response = client_etudiant.post(
+        DEMANDES_URL, {"registre_commerce": fichier}, format="multipart"
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "registre_commerce" in response.json()
+
+
+def test_admin_approuve_demande_et_promeut_gestionnaire(
+    client_admin, client_etudiant, admin, etudiant
+):
+    creation = client_etudiant.post(
+        DEMANDES_URL,
+        {"registre_commerce": registre_pdf()},
+        format="multipart",
+    )
+    demande_id = creation.json()["id"]
+
+    response = client_admin.post(f"{DEMANDES_URL}{demande_id}/approuver/")
+
+    assert response.status_code == status.HTTP_200_OK
+    etudiant.refresh_from_db()
+    assert etudiant.role == RoleUtilisateur.GESTIONNAIRE
+    demande = DemandeGestionnaire.objects.get(pk=demande_id)
+    assert demande.statut == StatutDemande.APPROUVEE
+    assert demande.traite_par == admin
+    assert demande.date_traitement is not None
+
+
+def test_admin_refuse_demande_avec_motif(client_admin, client_etudiant, etudiant):
+    creation = client_etudiant.post(
+        DEMANDES_URL,
+        {"registre_commerce": registre_pdf()},
+        format="multipart",
+    )
+    demande_id = creation.json()["id"]
+
+    response = client_admin.post(
+        f"{DEMANDES_URL}{demande_id}/refuser/",
+        {"motif_refus": "Document illisible."},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    etudiant.refresh_from_db()
+    assert etudiant.role == RoleUtilisateur.ETUDIANT
+    demande = DemandeGestionnaire.objects.get(pk=demande_id)
+    assert demande.statut == StatutDemande.REFUSEE
+    assert demande.motif_refus == "Document illisible."
+
+
+def test_refus_sans_motif_refuse(client_admin, client_etudiant):
+    creation = client_etudiant.post(
+        DEMANDES_URL,
+        {"registre_commerce": registre_pdf()},
+        format="multipart",
+    )
+    demande_id = creation.json()["id"]
+
+    response = client_admin.post(f"{DEMANDES_URL}{demande_id}/refuser/", {})
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+def test_etudiant_ne_peut_pas_approuver_une_demande(client_etudiant):
+    creation = client_etudiant.post(
+        DEMANDES_URL,
+        {"registre_commerce": registre_pdf()},
+        format="multipart",
+    )
+    demande_id = creation.json()["id"]
+
+    response = client_etudiant.post(f"{DEMANDES_URL}{demande_id}/approuver/")
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_liste_demandes_limitee_a_l_utilisateur(
+    client_admin, client_etudiant, etudiant, autre_etudiant
+):
+    client_etudiant.post(
+        DEMANDES_URL,
+        {"registre_commerce": registre_pdf()},
+        format="multipart",
+    )
+    DemandeGestionnaire.objects.create(
+        utilisateur=autre_etudiant,
+        registre_commerce=registre_pdf("autre.pdf"),
+    )
+
+    siennes = client_etudiant.get(DEMANDES_URL)
+    assert siennes.status_code == status.HTTP_200_OK
+    assert [item["utilisateur"]["email"] for item in siennes.json()] == [etudiant.email]
+
+    toutes = client_admin.get(DEMANDES_URL)
+    assert toutes.status_code == status.HTTP_200_OK
+    assert len(toutes.json()) == 2
+
+
+def test_statistiques_administration(client_admin, admin, etudiant, gestionnaire):
+    DemandeGestionnaire.objects.create(
+        utilisateur=etudiant,
+        registre_commerce=registre_pdf(),
+    )
+
+    response = client_admin.get(STATS_URL)
+
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert data["utilisateurs"]["total"] == User.objects.count()
+    assert data["utilisateurs"]["admins"] >= 1
+    assert data["demandes_gestionnaire"]["en_attente"] == 1
+    assert set(data["salles"]) == {"total", "actives", "inactives"}
+
+
+def test_statistiques_forbidden_for_etudiant(api_client, etudiant):
+    api_client.force_authenticate(etudiant)
+
+    response = api_client.get(STATS_URL)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
