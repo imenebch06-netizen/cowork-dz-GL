@@ -9,12 +9,12 @@
 
 :root {
   /* --- Couleurs de fond --------------------------------------------- */
-  --dz-canvas: #f6f3ed; /* fond de page crème */
+  --dz-canvas: #f6f1e8; /* fond de page ivoire */
   --dz-canvas-soft: #fbf9f5; /* variante plus claire */
   --dz-surface: #ffffff; /* cartes, panneaux, formulaires */
 
   /* --- Encre et texte (CTA noir) ------------------------------------- */
-  --dz-ink: #15130f; /* CTA principal, texte fort */
+  --dz-ink: #17140f; /* CTA principal, texte fort */
   --dz-ink-soft: #2e2a24; /* survol du CTA */
   --dz-text: #1c1917; /* texte courant */
   --dz-text-muted: #6f675e; /* texte secondaire */
@@ -24,10 +24,10 @@
   --dz-line: #e7e1d6;
   --dz-line-strong: #d6cec0;
 
-  /* --- Accents sable -------------------------------------------------- */
-  --dz-sand: #c3a878;
-  --dz-sand-soft: #efe6d5;
-  --dz-sand-deep: #a5885c;
+  /* --- Accents terracotta --------------------------------------------- */
+  --dz-sand: #b9603f;
+  --dz-sand-soft: #f2e2da;
+  --dz-sand-deep: #8f4a32;
 
   /* --- Sémantique (statuts, alertes) ---------------------------------- */
   --dz-success: #3f7a55;
@@ -54,8 +54,8 @@
   --dz-font-sans:
     "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     sans-serif;
-  --dz-font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, sans-serif;
-  --dz-tracking-display: -0.03em;
+  --dz-font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --dz-tracking-display: -0.02em;
 
   /* --- Mesures --------------------------------------------------------- */
   --dz-container: 68rem;

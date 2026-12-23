@@ -1,8 +1,11 @@
 import {
+  Briefcase,
   Building2,
   CalendarCheck,
   FileText,
   Mail,
+  MapPin,
+  Phone,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
@@ -48,6 +51,25 @@ function formatDateTime(value) {
 function formatMontant(value) {
   if (value == null) return "—";
   return `${Number(value).toLocaleString("fr-DZ")} DA`;
+}
+
+function formatMois(value) {
+  if (!value) return "";
+  return new Intl.DateTimeFormat("fr-DZ", {
+    month: "short",
+    year: "numeric",
+  }).format(new Date(`${value}T00:00:00`));
+}
+
+function formatPeriode(dateDebut, dateFin) {
+  const debut = formatMois(dateDebut);
+  const fin = dateFin ? formatMois(dateFin) : "Aujourd'hui";
+  return `${debut} — ${fin}`;
+}
+
+function profileValue(value, suffix = "") {
+  if (value === null || value === undefined || value === "") return "—";
+  return `${value}${suffix}`;
 }
 
 export default function UtilisateurDetailPage() {
@@ -156,6 +178,96 @@ export default function UtilisateurDetailPage() {
                 )}
               </div>
             </div>
+          </Card>
+
+          <Card className="mt-6">
+            <h2 className="flex items-center gap-2 font-display text-base font-semibold text-ink">
+              <UserRound size={16} aria-hidden="true" />
+              Profil
+            </h2>
+            <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <dt className="text-xs font-medium text-muted">Occupation</dt>
+                <dd className="mt-0.5 text-body">
+                  {profileValue(utilisateur.occupation)}
+                </dd>
+              </div>
+              <div>
+                <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                  <Phone size={12} aria-hidden="true" />
+                  Téléphone
+                </dt>
+                <dd className="mt-0.5 text-body">
+                  {profileValue(utilisateur.telephone)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-muted">Âge</dt>
+                <dd className="mt-0.5 text-body">
+                  {profileValue(utilisateur.age, " ans")}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-muted">Études</dt>
+                <dd className="mt-0.5 text-body">
+                  {profileValue(utilisateur.etudes)}
+                </dd>
+              </div>
+              <div>
+                <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                  <MapPin size={12} aria-hidden="true" />
+                  Adresse
+                </dt>
+                <dd className="mt-0.5 text-body">
+                  {profileValue(utilisateur.adresse)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-muted">
+                  Dernière connexion
+                </dt>
+                <dd className="mt-0.5 text-body">
+                  {formatDateTime(utilisateur.last_login)}
+                </dd>
+              </div>
+            </dl>
+          </Card>
+
+          <Card className="mt-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="flex items-center gap-2 font-display text-base font-semibold text-ink">
+                <Briefcase size={16} aria-hidden="true" />
+                Expériences
+              </h2>
+              <Badge variant="neutral">
+                {utilisateur.experiences?.length ?? 0}
+              </Badge>
+            </div>
+            {!utilisateur.experiences?.length ? (
+              <p className="mt-3 text-sm text-muted">
+                Aucune expérience renseignée pour ce compte.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-line">
+                {utilisateur.experiences.map((experience) => (
+                  <li key={experience.id} className="py-3 first:pt-0 last:pb-0">
+                    <p className="font-medium text-ink">{experience.poste}</p>
+                    <p className="text-sm text-body">{experience.entreprise}</p>
+                    <p className="mt-1 text-xs font-medium text-sand-deep">
+                      {formatPeriode(
+                        experience.date_debut,
+                        experience.date_fin
+                      )}
+                    </p>
+                    {experience.description && (
+                      <p className="mt-1.5 max-w-2xl whitespace-pre-line text-sm leading-relaxed text-muted">
+                        {experience.description}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

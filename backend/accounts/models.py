@@ -79,6 +79,36 @@ class User(AbstractBaseUser, PermissionsMixin):
         default=RoleUtilisateur.ETUDIANT,
         db_index=True,
     )
+    occupation = models.CharField(
+        "occupation",
+        max_length=150,
+        blank=True,
+        default="",
+    )
+    adresse = models.CharField(
+        "adresse",
+        max_length=255,
+        blank=True,
+        default="",
+    )
+    telephone = models.CharField(
+        "téléphone",
+        max_length=30,
+        blank=True,
+        default="",
+    )
+    age = models.PositiveSmallIntegerField(
+        "âge",
+        null=True,
+        blank=True,
+    )
+    etudes = models.CharField(
+        "études",
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Établissement ou domaine d'études.",
+    )
     date_creation = models.DateTimeField(auto_now_add=True)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
@@ -164,3 +194,35 @@ class DemandeGestionnaire(models.Model):
 
     def __str__(self):
         return f"{self.utilisateur.email} - {self.get_statut_display()}"
+
+
+class Experience(models.Model):
+    """Expérience professionnelle ou stage rattaché à un utilisateur."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    utilisateur = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="experiences",
+        db_index=True,
+    )
+    poste = models.CharField("poste", max_length=150)
+    entreprise = models.CharField("entreprise", max_length=150)
+    date_debut = models.DateField("date de début")
+    date_fin = models.DateField(
+        "date de fin",
+        null=True,
+        blank=True,
+        help_text="Laisser vide si l'expérience est en cours.",
+    )
+    description = models.TextField("description", blank=True, default="")
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "expérience"
+        verbose_name_plural = "expériences"
+        db_table = "experiences"
+        ordering = ["-date_debut", "-date_creation"]
+
+    def __str__(self):
+        return f"{self.poste} - {self.entreprise}"

@@ -254,10 +254,15 @@ export default function UtilisateursAdminPage() {
             </Alert>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <form
+            onSubmit={handleSubmit}
+            autoComplete="off"
+            className="mt-5 space-y-4"
+          >
             <div className="grid gap-4 sm:grid-cols-2">
               <Input
                 label="Prénom"
+                autoComplete="given-name"
                 required
                 value={form.prenom}
                 onChange={(event) => updateField("prenom", event.target.value)}
@@ -265,6 +270,7 @@ export default function UtilisateursAdminPage() {
               />
               <Input
                 label="Nom"
+                autoComplete="family-name"
                 required
                 value={form.nom}
                 onChange={(event) => updateField("nom", event.target.value)}
@@ -275,6 +281,7 @@ export default function UtilisateursAdminPage() {
             <Input
               label="Adresse e-mail"
               type="email"
+              autoComplete="email"
               required
               value={form.email}
               onChange={(event) => updateField("email", event.target.value)}
@@ -356,6 +363,7 @@ export default function UtilisateursAdminPage() {
           <Input
             label="Rechercher"
             placeholder="E-mail, nom ou prénom"
+            autoComplete="off"
             icon={Search}
             value={search}
             onChange={(event) => setSearch(event.target.value)}

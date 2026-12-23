@@ -10,18 +10,21 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenRefreshView as SimpleJWTTokenRefreshView
 
-from .models import DemandeGestionnaire, User
+from .models import DemandeGestionnaire, Experience, User
 from .permissions import IsAdmin, get_current_user
 from .serializers import (
     AdministrationStatsSerializer,
     DemandeGestionnaireCreateSerializer,
     DemandeGestionnaireSerializer,
     DemandeRefusSerializer,
+    ExperienceSerializer,
     LoginResponseSerializer,
     LoginSerializer,
+    MeSerializer,
     RegisterSerializer,
     UserAdminSerializer,
     UserDetailSerializer,
+    UserProfileSerializer,
     UserSerializer,
 )
 from .services import (
@@ -39,12 +42,17 @@ from .services import (
     construire_fiche_utilisateur,
     construire_statistiques_globales,
     create_user_account,
+    creer_experience,
     delete_user_account,
     issue_tokens_for_user,
+    lister_experiences,
+    modifier_experience,
     refuser_demande_gestionnaire,
     register_user,
     soumettre_demande_gestionnaire,
+    supprimer_experience,
     update_user_account,
+    update_user_profile,
 )
 
 
@@ -114,13 +122,34 @@ class MeView(APIView):
         tags=["Authentification"],
         summary="Consulter son profil",
         responses={
-            200: UserSerializer,
+            200: MeSerializer,
             401: OpenApiResponse(description="Authentification requise."),
         },
     )
     def get(self, request):
         user = get_current_user(request)
-        return Response(UserSerializer(user).data)
+        return Response(MeSerializer(user).data)
+
+    @extend_schema(
+        tags=["Authentification"],
+        summary="Modifier son profil",
+        request=UserProfileSerializer,
+        responses={
+            200: MeSerializer,
+            400: OpenApiResponse(description="Données invalides."),
+            401: OpenApiResponse(description="Authentification requise."),
+        },
+    )
+    def patch(self, request):
+        user = get_current_user(request)
+        serializer = UserProfileSerializer(
+            user,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        user = update_user_profile(user, donnees=serializer.validated_data)
+        return Response(MeSerializer(user).data)
 
 
 @extend_schema_view(
@@ -401,6 +430,72 @@ class DemandeGestionnaireViewSet(
         except DemandeDejaTraiteeError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
         return Response(self.get_serializer(demande).data)
+
+
+@extend_schema_view(
+    list=extend_schema(
+        tags=["Expériences"],
+        summary="Lister ses expériences",
+        responses={200: ExperienceSerializer(many=True)},
+    ),
+    create=extend_schema(
+        tags=["Expériences"],
+        summary="Ajouter une expérience",
+        request=ExperienceSerializer,
+        responses={
+            201: ExperienceSerializer,
+            400: OpenApiResponse(description="Données invalides."),
+            401: OpenApiResponse(description="Authentification requise."),
+        },
+    ),
+    retrieve=extend_schema(
+        tags=["Expériences"],
+        summary="Consulter une expérience",
+        responses={200: ExperienceSerializer},
+    ),
+    update=extend_schema(
+        tags=["Expériences"],
+        summary="Remplacer une expérience",
+        request=ExperienceSerializer,
+        responses={200: ExperienceSerializer},
+    ),
+    partial_update=extend_schema(
+        tags=["Expériences"],
+        summary="Modifier partiellement une expérience",
+        request=ExperienceSerializer,
+        responses={200: ExperienceSerializer},
+    ),
+    destroy=extend_schema(
+        tags=["Expériences"],
+        summary="Supprimer une expérience",
+        responses={204: OpenApiResponse(description="Expérience supprimée.")},
+    ),
+)
+class ExperienceViewSet(viewsets.ModelViewSet):
+    """CRUD des expériences de l'utilisateur connecté."""
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = ExperienceSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Experience.objects.none()
+        return lister_experiences(self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.instance = creer_experience(
+            utilisateur=self.request.user,
+            donnees=serializer.validated_data,
+        )
+
+    def perform_update(self, serializer):
+        serializer.instance = modifier_experience(
+            serializer.instance,
+            donnees=serializer.validated_data,
+        )
+
+    def perform_destroy(self, instance):
+        supprimer_experience(instance)
 
 
 class AdministrationStatsView(APIView):

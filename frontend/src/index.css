@@ -21,6 +21,17 @@
   --color-sand-soft: var(--dz-sand-soft);
   --color-sand-deep: var(--dz-sand-deep);
 
+  /* Palette éditoriale « architecture algérienne contemporaine » */
+  --color-ivory: #f6f1e8;
+  --color-coal: #17140f;
+  --color-forest: #1f4d3f;
+  --color-forest-deep: #163a2f;
+  --color-terracotta: #b9603f;
+  --color-terracotta-soft: #f2e2da;
+  --color-parchment: #efe7db;
+  --color-warm-line: #ded4c4;
+  --color-warm-muted: #675f54;
+
   --color-success: var(--dz-success);
   --color-success-soft: var(--dz-success-soft);
   --color-warning: var(--dz-warning);
@@ -32,6 +43,7 @@
 
   --font-sans: var(--dz-font-sans);
   --font-display: var(--dz-font-display);
+  --font-editorial: "Fraunces", Georgia, "Times New Roman", serif;
 
   --radius-card: var(--dz-radius-card);
   --radius-panel: var(--dz-radius-panel);
@@ -51,6 +63,7 @@
 
   body {
     min-height: 100vh;
+    overflow-x: hidden;
     color: var(--dz-text);
     background-color: var(--dz-canvas);
   }
@@ -102,6 +115,17 @@
   }
 }
 
+@keyframes dz-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 @layer utilities {
   .anim-float {
     animation: dz-float 7s ease-in-out infinite;
@@ -118,6 +142,10 @@
   .anim-marquee-reverse {
     animation: dz-marquee 65s linear infinite reverse;
   }
+
+  .anim-home-fade-up {
+    animation: dz-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
 }
 
 /* Accessibilité : pas d'animation pour les utilisateurs qui le demandent. */
@@ -125,7 +153,8 @@
   .anim-float,
   .anim-float-slow,
   .anim-marquee,
-  .anim-marquee-reverse {
+  .anim-marquee-reverse,
+  .anim-home-fade-up {
     animation: none !important;
   }
 

@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 
 from accounts.models import (
     DemandeGestionnaire,
+    Experience,
     RoleUtilisateur,
     StatutDemande,
     User,
@@ -1049,3 +1050,157 @@ def test_statistiques_forbidden_for_etudiant(api_client, etudiant):
     response = api_client.get(STATS_URL)
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+# Profil personnel et expériences structurées
+
+EXPERIENCES_URL = "/api/experiences/"
+
+
+def test_patch_me_updates_profile_fields_for_all_roles(
+    api_client, etudiant, gestionnaire, admin
+):
+    for utilisateur in (etudiant, gestionnaire, admin):
+        role_initial = utilisateur.role
+        is_staff_initial = utilisateur.is_staff
+        api_client.force_authenticate(utilisateur)
+        response = api_client.patch(
+            ME_URL,
+            {
+                "occupation": "Étudiant en informatique",
+                "adresse": "12 rue des Oliviers, Alger",
+                "telephone": "+213 555 00 00 00",
+                "age": 22,
+                "etudes": "Université des Sciences et de la Technologie",
+                "role": RoleUtilisateur.GESTIONNAIRE,
+                "is_staff": True,
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["occupation"] == "Étudiant en informatique"
+        assert data["adresse"] == "12 rue des Oliviers, Alger"
+        assert data["telephone"] == "+213 555 00 00 00"
+        assert data["age"] == 22
+        assert data["etudes"] == "Université des Sciences et de la Technologie"
+        assert data["role"] == role_initial
+        assert data["is_staff"] == is_staff_initial
+
+        utilisateur.refresh_from_db()
+        assert utilisateur.occupation == "Étudiant en informatique"
+        assert utilisateur.role == role_initial
+        assert utilisateur.is_staff == is_staff_initial
+
+
+def test_patch_me_rejects_duplicate_email(client_etudiant, gestionnaire):
+    response = client_etudiant.patch(
+        ME_URL,
+        {"email": "GESTIONNAIRE@example.dz"},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "email" in response.json()
+    assert User.objects.get(pk=gestionnaire.pk).email == "gestionnaire@example.dz"
+
+
+def test_patch_me_requires_authentication(api_client):
+    response = api_client.patch(
+        ME_URL,
+        {"occupation": "Test"},
+        format="json",
+    )
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_experience_crud_is_scoped_to_authenticated_user(
+    client_etudiant, client_admin, etudiant, autre_etudiant
+):
+    creation = client_etudiant.post(
+        EXPERIENCES_URL,
+        {
+            "poste": "Développeur stagiaire",
+            "entreprise": "Tech DZ",
+            "date_debut": "2025-06-01",
+            "date_fin": "2025-08-31",
+            "description": "Application web interne.",
+        },
+        format="json",
+    )
+    assert creation.status_code == status.HTTP_201_CREATED
+    experience_id = creation.json()["id"]
+    assert creation.json()["poste"] == "Développeur stagiaire"
+    assert Experience.objects.filter(utilisateur=etudiant).count() == 1
+
+    client_admin.force_authenticate(autre_etudiant)
+    autres = client_admin.get(EXPERIENCES_URL)
+    assert autres.status_code == status.HTTP_200_OK
+    assert autres.json() == []
+    assert (
+        client_admin.patch(
+            f"{EXPERIENCES_URL}{experience_id}/",
+            {"poste": "Piratage"},
+            format="json",
+        ).status_code
+        == status.HTTP_404_NOT_FOUND
+    )
+
+    modification = client_etudiant.patch(
+        f"{EXPERIENCES_URL}{experience_id}/",
+        {"date_fin": None, "poste": "Développeur junior"},
+        format="json",
+    )
+    assert modification.status_code == status.HTTP_200_OK
+    assert modification.json()["poste"] == "Développeur junior"
+    assert modification.json()["date_fin"] is None
+
+    suppression = client_etudiant.delete(f"{EXPERIENCES_URL}{experience_id}/")
+    assert suppression.status_code == status.HTTP_204_NO_CONTENT
+    assert Experience.objects.count() == 0
+
+
+def test_experience_rejects_end_date_before_start(client_etudiant):
+    response = client_etudiant.post(
+        EXPERIENCES_URL,
+        {
+            "poste": "Assistant",
+            "entreprise": "Cabinet",
+            "date_debut": "2025-09-01",
+            "date_fin": "2025-08-01",
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "date_fin" in response.json()
+
+
+def test_admin_detail_includes_profile_and_experiences(
+    client_admin, client_etudiant, etudiant
+):
+    etudiant.occupation = "Designer"
+    etudiant.adresse = "Oran"
+    etudiant.telephone = "0555000000"
+    etudiant.age = 21
+    etudiant.etudes = "École des Beaux-Arts"
+    etudiant.save()
+    Experience.objects.create(
+        utilisateur=etudiant,
+        poste="Graphiste",
+        entreprise="Studio Oran",
+        date_debut="2025-01-01",
+    )
+
+    response = client_admin.get(f"{USERS_URL}{etudiant.id}/")
+
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert data["occupation"] == "Designer"
+    assert data["adresse"] == "Oran"
+    assert data["telephone"] == "0555000000"
+    assert data["age"] == 21
+    assert data["etudes"] == "École des Beaux-Arts"
+    assert data["experiences"][0]["poste"] == "Graphiste"
+    assert data["experiences"][0]["entreprise"] == "Studio Oran"

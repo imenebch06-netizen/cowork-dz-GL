@@ -10,9 +10,13 @@ import {
 import { Link } from "react-router-dom";
 import HeroSection from "../components/home/HeroSection";
 import MarqueeStrip from "../components/home/MarqueeStrip";
+import PartnersSection from "../components/home/PartnersSection";
 import ProblemsSection from "../components/home/ProblemsSection";
+import ReviewsSection from "../components/home/ReviewsSection";
 import SpacesSection from "../components/home/SpacesSection";
 import StatsBand from "../components/home/StatsBand";
+import WorkspacesSection from "../components/home/WorkspacesSection";
+import ZelligePattern from "../components/home/ZelligePattern";
 import Reveal from "../components/motion/Reveal";
 import Badge from "../components/ui/Badge";
 import { ButtonLink } from "../components/ui/Button";
@@ -82,7 +86,7 @@ export default function HomePage() {
               className="relative flex h-full min-h-[20rem] flex-col justify-end overflow-hidden rounded-panel border border-line bg-ink p-7 text-white lg:min-h-[24rem]"
               style={{
                 backgroundImage:
-                  "linear-gradient(180deg, rgba(21,19,15,0.10) 0%, rgba(21,19,15,0.55) 55%, rgba(21,19,15,0.92) 100%), url('/img/services-bg.jpg')",
+                  "linear-gradient(180deg, rgba(23,20,15,0.10) 0%, rgba(23,20,15,0.55) 55%, rgba(23,20,15,0.92) 100%), url('/img/services-bg.jpg')",
                 backgroundSize: "cover",
                 backgroundPosition: "center",
               }}
@@ -124,7 +128,7 @@ export default function HomePage() {
               const body = (
                 <Card interactive className="h-full">
                   <div className="flex items-start justify-between gap-3">
-                    <span className="flex size-11 items-center justify-center rounded-card border border-line bg-canvas-soft text-ink">
+                    <span className="flex size-11 items-center justify-center rounded-t-full rounded-b-card border border-line bg-canvas-soft text-ink">
                       <Icon size={19} aria-hidden="true" />
                     </span>
                     <Badge variant={open ? "success" : "neutral"}>
@@ -139,7 +143,7 @@ export default function HomePage() {
                   </p>
                   <p
                     className={`mt-5 flex items-center gap-1.5 text-sm font-semibold ${
-                      open ? "text-ink" : "text-subtle"
+                      open ? "text-forest" : "text-subtle"
                     }`}
                   >
                     {open ? "Ouvrir" : "En développement"}
@@ -175,22 +179,32 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* ── Salles publiées (pull API) ─────────────────────────────── */}
+      <SpacesSection />
+
+      {/* ── Espaces pro & recherche locale (ajout provisoire) ─────── */}
+      <WorkspacesSection />
+
+      {/* ── Avis clients en mouvement ──────────────────────────────── */}
+      <ReviewsSection />
+
+      {/* ── Partenaires locaux ─────────────────────────────────────── */}
+      <PartnersSection />
+
       {/* ── Problèmes → solutions ──────────────────────────────────── */}
       <ProblemsSection />
 
-      {/* ── Galerie des espaces ────────────────────────────────────── */}
-      <SpacesSection />
-
       {/* ── Étapes + appel à l'action ──────────────────────────────── */}
       <Reveal from="up" duration={800}>
-        <section className="rounded-panel border border-line bg-surface p-7 sm:p-10">
-          <div className="grid gap-8 sm:grid-cols-3">
+        <section className="relative overflow-hidden rounded-t-[2.5rem] rounded-b-panel border border-line bg-surface p-7 sm:p-10">
+          <ZelligePattern className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 text-forest/[0.06]" />
+          <div className="relative grid gap-8 sm:grid-cols-3">
             {STEPS.map((step, index) => {
               const Icon = step.icon;
               return (
                 <div key={step.title}>
                   <div className="flex items-center gap-3">
-                    <span className="flex size-9 items-center justify-center rounded-full bg-ink text-sm font-bold text-white">
+                    <span className="flex size-9 items-center justify-center rounded-full bg-forest text-sm font-bold text-white">
                       {index + 1}
                     </span>
                     <Icon
@@ -210,7 +224,7 @@ export default function HomePage() {
             })}
           </div>
 
-          <div className="mt-8 flex flex-col items-start justify-between gap-4 border-t border-line pt-7 sm:flex-row sm:items-center">
+          <div className="relative mt-8 flex flex-col items-start justify-between gap-4 border-t border-line pt-7 sm:flex-row sm:items-center">
             <p className="font-display text-lg font-bold text-ink">
               Une salle libre près de vous, dès aujourd'hui.
             </p>

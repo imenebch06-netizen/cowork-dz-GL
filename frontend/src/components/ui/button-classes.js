@@ -1,11 +1,11 @@
 const VARIANTS = {
   primary:
-    "bg-ink text-white hover:bg-ink-soft border border-ink hover:border-ink-soft",
+    "bg-forest text-white hover:bg-forest-deep border border-forest hover:border-forest-deep",
   secondary:
-    "bg-surface text-ink border border-line hover:border-line-strong hover:bg-canvas-soft",
-  sand: "bg-sand-soft text-ink border border-sand/40 hover:bg-sand/25",
+    "bg-surface text-coal border border-line hover:border-forest/40 hover:bg-canvas-soft",
+  sand: "bg-sand-soft text-coal border border-sand/40 hover:bg-sand/15",
   ghost:
-    "bg-transparent text-muted hover:text-ink hover:bg-surface border border-transparent",
+    "bg-transparent text-warm-muted hover:text-coal hover:bg-surface border border-transparent",
   danger:
     "bg-danger-soft text-danger border border-danger/25 hover:bg-danger/10",
 };
@@ -17,7 +17,7 @@ const SIZES = {
 };
 
 const BASE =
-  "inline-flex items-center justify-center gap-2 rounded-full font-medium transition duration-200 ease-out select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/25 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:opacity-50 disabled:pointer-events-none";
+  "inline-flex items-center justify-center gap-2 rounded-full font-medium transition duration-200 ease-out select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:opacity-50 disabled:pointer-events-none";
 
 export function buttonClasses(
   variant = "primary",

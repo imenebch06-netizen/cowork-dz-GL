@@ -9,7 +9,13 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from reservations.models import Reservation, StatutReservation
 from salles.models import Salle
 
-from .models import DemandeGestionnaire, RoleUtilisateur, StatutDemande, User
+from .models import (
+    DemandeGestionnaire,
+    Experience,
+    RoleUtilisateur,
+    StatutDemande,
+    User,
+)
 
 
 class InvalidCredentialsError(Exception):
@@ -84,7 +90,19 @@ def issue_tokens_for_user(user):
 
 
 def create_user_account(
-    *, email, password, nom, prenom, role=None, is_active=True, acteur=None
+    *,
+    email,
+    password,
+    nom,
+    prenom,
+    role=None,
+    is_active=True,
+    acteur=None,
+    occupation="",
+    adresse="",
+    telephone="",
+    age=None,
+    etudes="",
 ):
     """Crée un compte depuis l'administration (mot de passe haché en Argon2)."""
     role = role or RoleUtilisateur.ETUDIANT
@@ -99,6 +117,11 @@ def create_user_account(
         prenom=prenom,
         role=role,
         is_active=is_active,
+        occupation=occupation,
+        adresse=adresse,
+        telephone=telephone,
+        age=age,
+        etudes=etudes,
     )
 
 
@@ -137,6 +160,53 @@ def update_user_account(utilisateur, *, acteur, donnees):
         utilisateur.set_password(password)
     utilisateur.save()
     return utilisateur
+
+
+def update_user_profile(utilisateur, *, donnees):
+    """Met à jour les champs de profil de l'utilisateur connecté."""
+    champs_autorises = {
+        "email",
+        "nom",
+        "prenom",
+        "occupation",
+        "adresse",
+        "telephone",
+        "age",
+        "etudes",
+    }
+    for champ, valeur in donnees.items():
+        if champ not in champs_autorises:
+            continue
+        if isinstance(valeur, str):
+            valeur = valeur.strip()
+        setattr(utilisateur, champ, valeur)
+    if utilisateur.email:
+        utilisateur.email = utilisateur.email.strip().lower()
+    utilisateur.save()
+    return utilisateur
+
+
+def lister_experiences(utilisateur):
+    """Retourne les expériences d'un utilisateur, les plus récentes d'abord."""
+    return Experience.objects.filter(utilisateur=utilisateur)
+
+
+def creer_experience(*, utilisateur, donnees):
+    """Ajoute une expérience structurée au profil d'un utilisateur."""
+    return Experience.objects.create(utilisateur=utilisateur, **donnees)
+
+
+def modifier_experience(experience, *, donnees):
+    """Met à jour une expérience existante."""
+    for champ, valeur in donnees.items():
+        setattr(experience, champ, valeur)
+    experience.save()
+    return experience
+
+
+def supprimer_experience(experience):
+    """Supprime définitivement une expérience."""
+    experience.delete()
 
 
 def delete_user_account(utilisateur, *, acteur):
@@ -262,6 +332,20 @@ def _resume_reservation(reservation):
     }
 
 
+def _resume_experience(experience):
+    return {
+        "id": str(experience.id),
+        "poste": experience.poste,
+        "entreprise": experience.entreprise,
+        "date_debut": (
+            experience.date_debut.isoformat() if experience.date_debut else None
+        ),
+        "date_fin": (experience.date_fin.isoformat() if experience.date_fin else None),
+        "description": experience.description,
+        "date_creation": experience.date_creation,
+    }
+
+
 def _compteur_reservations(queryset):
     return queryset.aggregate(
         total=Count("id"),
@@ -309,6 +393,15 @@ def construire_fiche_utilisateur(utilisateur):
         "is_superuser": utilisateur.is_superuser,
         "date_creation": utilisateur.date_creation,
         "last_login": utilisateur.last_login,
+        "occupation": utilisateur.occupation,
+        "adresse": utilisateur.adresse,
+        "telephone": utilisateur.telephone,
+        "age": utilisateur.age,
+        "etudes": utilisateur.etudes,
+        "experiences": [
+            _resume_experience(experience)
+            for experience in utilisateur.experiences.all()
+        ],
         "statistiques": {
             "salles": {
                 "total": len(salles),

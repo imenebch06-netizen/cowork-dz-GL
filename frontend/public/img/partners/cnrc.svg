@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 300" role="img" aria-label="Logo du CNRC">
+  <g fill="#b23a35">
+    <path d="M14 14h212v272H14z" fill="none" stroke="#b23a35" stroke-width="10"/>
+    <path d="M44 44h42v26h16V44h36v26h16V44h42v64H44z"/>
+    <path d="M44 230h42v26h16v-26h36v26h16v-26h42v48H44z"/>
+  </g>
+  <g fill="none" stroke="#b23a35" stroke-width="13" stroke-linejoin="miter" stroke-linecap="square">
+    <path d="M172 134H72v72h100"/>
+    <path d="M94 134v72"/>
+    <path d="M94 134h52c18 0 30 9 30 23s-12 23-30 23H94"/>
+    <path d="M148 180l34 36h22l-40-38z" fill="#b23a35" stroke="none"/>
+  </g>
+</svg>
