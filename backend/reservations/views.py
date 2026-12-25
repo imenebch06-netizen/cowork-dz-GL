@@ -1,6 +1,9 @@
 """Vues REST du module réservations."""
 
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from decimal import Decimal
+
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
+from rest_framework import mixins, status
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -9,7 +12,17 @@ from rest_framework.viewsets import ReadOnlyModelViewSet
 from accounts.models import RoleUtilisateur
 
 from .models import Reservation
-from .serializers import ReservationSerializer
+from .serializers import (
+    ApercuTarifSerializer,
+    ReservationCreateSerializer,
+    ReservationSerializer,
+)
+from .services import (
+    ConflitReservation,
+    ErreurReservation,
+    apercu_tarif,
+    create_reservation,
+)
 
 
 @extend_schema_view(
@@ -25,12 +38,35 @@ from .serializers import ReservationSerializer
         tags=["Réservations"],
         summary="Consulter une réservation",
     ),
+    create=extend_schema(
+        tags=["Réservations"],
+        summary="Créer une réservation",
+        description=(
+            "Réservation d'un créneau futur par l'utilisateur authentifié : "
+            "quota de 2 réservations actives, horaires d'ouverture, tarif "
+            "calculé côté serveur et anti-chevauchement atomique."
+        ),
+        request=ReservationCreateSerializer,
+        responses={
+            201: ReservationSerializer,
+            400: OpenApiResponse(description="Données ou règles métier invalides."),
+            401: OpenApiResponse(description="Authentification requise."),
+            409: OpenApiResponse(
+                description="Le créneau est déjà réservé dans cette salle."
+            ),
+        },
+    ),
 )
-class ReservationViewSet(ReadOnlyModelViewSet):
-    """Consultation des réservations selon le rôle de l'utilisateur."""
+class ReservationViewSet(mixins.CreateModelMixin, ReadOnlyModelViewSet):
+    """Consultation et création des réservations selon le rôle."""
 
     serializer_class = ReservationSerializer
     permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        if self.action == "create":
+            return ReservationCreateSerializer
+        return super().get_serializer_class()
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
@@ -53,6 +89,21 @@ class ReservationViewSet(ReadOnlyModelViewSet):
             queryset = queryset.filter(statut=statut)
         return queryset
 
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            reservation = create_reservation(request.user, **serializer.validated_data)
+        except ConflitReservation as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        except ErreurReservation as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        data = ReservationSerializer(
+            reservation, context=self.get_serializer_context()
+        ).data
+        return Response(data, status=status.HTTP_201_CREATED)
+
     @extend_schema(
         tags=["Réservations"],
         summary="Lister mes réservations",
@@ -67,3 +118,32 @@ class ReservationViewSet(ReadOnlyModelViewSet):
         if statut:
             queryset = queryset.filter(statut=statut)
         return Response(self.get_serializer(queryset, many=True).data)
+
+    @extend_schema(
+        tags=["Réservations"],
+        summary="Aperçu du tarif d'une réservation",
+        description=(
+            "Calcule le tarif sans créer de réservation, avec les mêmes règles "
+            "que POST /api/reservations/."
+        ),
+        parameters=[ApercuTarifSerializer],
+        responses={
+            200: OpenApiResponse(description="Détail du tarif calculé."),
+            400: OpenApiResponse(description="Créneau ou salle invalide."),
+            401: OpenApiResponse(description="Authentification requise."),
+        },
+    )
+    @action(detail=False, methods=["get"], url_path="apercu-tarif")
+    def apercu_tarif_view(self, request):
+        serializer = ApercuTarifSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        try:
+            tarif = apercu_tarif(request.user, **serializer.validated_data)
+        except ErreurReservation as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {
+                cle: str(valeur) if isinstance(valeur, Decimal) else valeur
+                for cle, valeur in tarif.items()
+            }
+        )
