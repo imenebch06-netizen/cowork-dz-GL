@@ -7,6 +7,7 @@ from .views import (
     EquipementViewSet,
     ImageSalleDetailView,
     ImageSalleListCreateView,
+    ImageSalleUploadView,
     SalleViewSet,
 )
 
@@ -19,6 +20,11 @@ urlpatterns = router.urls + [
         "salles/<uuid:salle_id>/images/",
         ImageSalleListCreateView.as_view(),
         name="salle-images-list",
+    ),
+    path(
+        "salles/<uuid:salle_id>/images/upload/",
+        ImageSalleUploadView.as_view(),
+        name="salle-images-upload",
     ),
     path(
         "salles/<uuid:salle_id>/images/<uuid:pk>/",

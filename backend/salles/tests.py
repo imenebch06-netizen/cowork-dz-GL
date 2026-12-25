@@ -1,9 +1,12 @@
 """Tests API du module salles."""
 
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -548,3 +551,213 @@ class SalleAntiNPlusOneApiTests(APITestCase):
 
         self.assertEqual(requetes_deux, requetes_cinq)
         self.assertLessEqual(requetes_cinq, 5)
+
+
+class ImageSalleUploadApiTests(BaseSallesAPITestCase):
+    """Upload multipart des photos de salle vers Cloudinary (appels mockés)."""
+
+    PNG_HEADER = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    JPEG_HEADER = b"\xff\xd8\xff\xe0" + b"\x00" * 32
+    CLOUDINARY_SETTINGS = {
+        "CLOUDINARY_CLOUD_NAME": "demo-cloud",
+        "CLOUDINARY_API_KEY": "cle-demo",
+        "CLOUDINARY_API_SECRET": "secret-demo",
+    }
+    URL_CLOUDINARY = (
+        "https://res.cloudinary.com/demo-cloud/image/upload/dz-cowork/salles/photo.png"
+    )
+
+    def _fichier(self, nom="photo.png", contenu=None, content_type="image/png"):
+        return SimpleUploadedFile(
+            nom,
+            contenu if contenu is not None else self.PNG_HEADER,
+            content_type=content_type,
+        )
+
+    def _url_upload(self, salle=None):
+        return f"/api/salles/{(salle or self.salle_active).id}/images/upload/"
+
+    @override_settings(**CLOUDINARY_SETTINGS)
+    @patch("cloudinary.uploader.upload")
+    def test_upload_valide_enregistre_secure_url_dans_dossier_dedie(self, mock_upload):
+        mock_upload.return_value = {"secure_url": self.URL_CLOUDINARY}
+        self.client.force_authenticate(user=self.gestionnaire)
+
+        response = self.client.post(
+            self._url_upload(),
+            {"image": self._fichier(), "legende": "Vue principale"},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["url"], self.URL_CLOUDINARY)
+        self.assertEqual(response.data["legende"], "Vue principale")
+        self.assertFalse(response.data["est_principale"])
+        self.assertTrue(
+            ImageSalle.objects.filter(
+                salle=self.salle_active,
+                url=self.URL_CLOUDINARY,
+                legende="Vue principale",
+            ).exists()
+        )
+        mock_upload.assert_called_once()
+        args, kwargs = mock_upload.call_args
+        self.assertEqual(kwargs["folder"], "dz-cowork/salles")
+        self.assertEqual(kwargs["resource_type"], "image")
+        self.assertIs(args[0], response.wsgi_request.FILES["image"])
+
+    @override_settings(**CLOUDINARY_SETTINGS)
+    @patch("cloudinary.uploader.upload")
+    def test_upload_requiert_proprietaire(self, mock_upload):
+        self.client.force_authenticate(user=self.autre_gestionnaire)
+
+        response = self.client.post(
+            self._url_upload(), {"image": self._fichier()}, format="multipart"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        mock_upload.assert_not_called()
+
+    @override_settings(**CLOUDINARY_SETTINGS)
+    @patch("cloudinary.uploader.upload")
+    def test_upload_requiert_authentification(self, mock_upload):
+        response = self.client.post(
+            self._url_upload(), {"image": self._fichier()}, format="multipart"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        mock_upload.assert_not_called()
+
+    @override_settings(**CLOUDINARY_SETTINGS)
+    @patch("cloudinary.uploader.upload")
+    def test_upload_refuse_type_mime_non_autorise(self, mock_upload):
+        self.client.force_authenticate(user=self.gestionnaire)
+
+        response = self.client.post(
+            self._url_upload(),
+            {"image": self._fichier("image.gif", content_type="image/gif")},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("image", response.data)
+        mock_upload.assert_not_called()
+
+    @override_settings(**CLOUDINARY_SETTINGS)
+    @patch("cloudinary.uploader.upload")
+    def test_upload_refuse_extension_non_autorisee(self, mock_upload):
+        self.client.force_authenticate(user=self.gestionnaire)
+
+        response = self.client.post(
+            self._url_upload(),
+            {"image": self._fichier("photo.txt")},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("image", response.data)
+        mock_upload.assert_not_called()
+
+    @override_settings(**CLOUDINARY_SETTINGS)
+    @patch("cloudinary.uploader.upload")
+    def test_upload_refuse_signature_binaire_incoherente(self, mock_upload):
+        self.client.force_authenticate(user=self.gestionnaire)
+
+        response = self.client.post(
+            self._url_upload(),
+            {"image": self._fichier("photo.png", contenu=b"ceci n'est pas une image")},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("image", response.data)
+        mock_upload.assert_not_called()
+
+    @override_settings(**CLOUDINARY_SETTINGS)
+    @patch("cloudinary.uploader.upload")
+    def test_upload_refuse_fichier_trop_volumineux(self, mock_upload):
+        self.client.force_authenticate(user=self.gestionnaire)
+        gros_fichier = self._fichier(
+            "gros.png", contenu=self.PNG_HEADER + b"\x00" * (5 * 1024 * 1024)
+        )
+
+        response = self.client.post(
+            self._url_upload(), {"image": gros_fichier}, format="multipart"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("5 Mo", str(response.data["image"]))
+        mock_upload.assert_not_called()
+
+    @override_settings(
+        CLOUDINARY_CLOUD_NAME="", CLOUDINARY_API_KEY="", CLOUDINARY_API_SECRET=""
+    )
+    @patch("cloudinary.uploader.upload")
+    def test_upload_config_cloudinary_manquante_renvoie_503(self, mock_upload):
+        self.client.force_authenticate(user=self.gestionnaire)
+
+        response = self.client.post(
+            self._url_upload(), {"image": self._fichier()}, format="multipart"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertIn("Cloudinary", response.data["detail"])
+        mock_upload.assert_not_called()
+
+    @override_settings(**CLOUDINARY_SETTINGS)
+    @patch("cloudinary.uploader.upload", side_effect=RuntimeError("reseau"))
+    def test_upload_echec_cloudinary_renvoie_503(self, mock_upload):
+        self.client.force_authenticate(user=self.gestionnaire)
+
+        response = self.client.post(
+            self._url_upload(), {"image": self._fichier()}, format="multipart"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertIn("Cloudinary", response.data["detail"])
+        mock_upload.assert_called_once()
+
+    @override_settings(**CLOUDINARY_SETTINGS)
+    @patch("cloudinary.uploader.upload")
+    def test_upload_comme_principale_desactive_ancienne_image(self, mock_upload):
+        mock_upload.return_value = {"secure_url": self.URL_CLOUDINARY}
+        ancienne = ImageSalle.objects.create(
+            salle=self.salle_active,
+            url="https://example.com/ancienne.jpg",
+            est_principale=True,
+        )
+        self.client.force_authenticate(user=self.gestionnaire)
+
+        response = self.client.post(
+            self._url_upload(),
+            {
+                "image": self._fichier("photo.jpg", self.JPEG_HEADER, "image/jpeg"),
+                "est_principale": "true",
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(response.data["est_principale"])
+        ancienne.refresh_from_db()
+        self.assertFalse(ancienne.est_principale)
+        self.assertEqual(
+            ImageSalle.objects.filter(
+                salle=self.salle_active, est_principale=True
+            ).count(),
+            1,
+        )
+
+    def test_suppression_image_non_cloudinary_en_base(self):
+        image_locale = ImageSalle.objects.create(
+            salle=self.salle_active,
+            url="https://example.com/legacy.jpg",
+        )
+        self.client.force_authenticate(user=self.gestionnaire)
+
+        response = self.client.delete(
+            f"/api/salles/{self.salle_active.id}/images/{image_locale.id}/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(ImageSalle.objects.filter(pk=image_locale.id).exists())

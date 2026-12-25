@@ -1,7 +1,7 @@
 import Card from "../ui/Card";
 
 /** Squelette de la grille catalogue pendant le chargement. */
-export function SallesGridSkeleton({ count = 6 }) {
+export function SallesGridSkeleton({ count = 6, showHeader = true }) {
   return (
     <div
       role="status"
@@ -11,11 +11,13 @@ export function SallesGridSkeleton({ count = 6 }) {
     >
       <span className="sr-only">Chargement des salles…</span>
 
-      <div className="mb-8 space-y-3">
-        <div className="h-3 w-24 rounded-full bg-sand-soft" />
-        <div className="h-8 w-64 rounded-control bg-sand-soft" />
-        <div className="h-4 w-full max-w-lg rounded-full bg-sand-soft" />
-      </div>
+      {showHeader && (
+        <div className="mb-8 space-y-3">
+          <div className="h-3 w-24 rounded-full bg-sand-soft" />
+          <div className="h-8 w-64 rounded-control bg-sand-soft" />
+          <div className="h-4 w-full max-w-lg rounded-full bg-sand-soft" />
+        </div>
+      )}
 
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: count }, (_, index) => (

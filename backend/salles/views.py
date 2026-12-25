@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import generics, serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
@@ -20,8 +21,10 @@ from .permissions import (
 from .serializers import (
     EquipementSerializer,
     ImageSalleSerializer,
+    ImageSalleUploadSerializer,
     SalleSerializer,
 )
+from .services import ImageUploadError, upload_image_salle
 
 
 def _salles_visibles_queryset(user):
@@ -271,3 +274,58 @@ class ImageSalleDetailView(generics.RetrieveUpdateDestroyAPIView):
             raise serializers.ValidationError(
                 {"est_principale": "Cette salle possède déjà une image principale."}
             ) from exc
+
+
+@extend_schema(
+    tags=["Salles"],
+    summary="Importer une photo de salle vers Cloudinary",
+    description=(
+        "Réservé au gestionnaire propriétaire. Accepte un fichier JPEG, PNG ou "
+        "WEBP de 5 Mo maximum dans le champ `image`, avec `legende` et "
+        "`est_principale` optionnels."
+    ),
+    request=ImageSalleUploadSerializer,
+    responses={
+        201: ImageSalleSerializer,
+        400: OpenApiResponse(description="Fichier ou données invalides."),
+        401: OpenApiResponse(description="Authentification requise."),
+        403: OpenApiResponse(description="Propriétaire de la salle requis."),
+        404: OpenApiResponse(description="Salle introuvable."),
+        503: OpenApiResponse(
+            description="Configuration Cloudinary manquante ou indisponible."
+        ),
+    },
+)
+class ImageSalleUploadView(generics.GenericAPIView):
+    """Upload multipart d'une image vers Cloudinary pour une salle."""
+
+    serializer_class = ImageSalleUploadSerializer
+    permission_classes = [IsImageSalleOwnerOrReadOnly]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_salle(self):
+        if not hasattr(self, "_salle"):
+            self._salle = get_object_or_404(
+                _salles_visibles_queryset(self.request.user),
+                pk=self.kwargs["salle_id"],
+            )
+            self.check_object_permissions(self.request, self._salle)
+        return self._salle
+
+    def post(self, request, *args, **kwargs):
+        salle = self.get_salle()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            image = upload_image_salle(
+                salle,
+                serializer.validated_data["image"],
+                legende=serializer.validated_data.get("legende", ""),
+                est_principale=serializer.validated_data.get("est_principale", False),
+            )
+        except ImageUploadError as exc:
+            payload = exc.erreurs_champs or {"detail": exc.detail}
+            return Response(payload, status=exc.code_http)
+
+        return Response(ImageSalleSerializer(image).data, status=201)

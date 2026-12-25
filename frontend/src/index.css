@@ -63,7 +63,10 @@
 
   body {
     min-height: 100vh;
-    overflow-x: hidden;
+    /* `clip` évite de promouvoir overflow-y en `auto` (contrairement à `hidden`)
+       et donc de créer un conteneur de scroll sur body, réinitialisé à 0
+       lors du verrouillage d'une modale. */
+    overflow-x: clip;
     color: var(--dz-text);
     background-color: var(--dz-canvas);
   }
