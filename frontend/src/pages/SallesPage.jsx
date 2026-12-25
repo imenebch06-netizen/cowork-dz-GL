@@ -1,4 +1,4 @@
-import { Building2 } from "lucide-react";
+import { Building2, CalendarSearch } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listSalles } from "../api/salles";
@@ -48,6 +48,15 @@ export default function SallesPage() {
         eyebrow="Catalogue"
         title="Nos salles"
         description="Explorez les espaces disponibles : capacité, équipements, localisation et tarif horaire."
+        actions={
+          <Link
+            to="/salles/disponibilite"
+            className="inline-flex items-center gap-2 text-sm font-medium text-muted underline-offset-4 transition hover:text-ink hover:underline"
+          >
+            <CalendarSearch size={16} aria-hidden="true" />
+            Rechercher par disponibilité
+          </Link>
+        }
       />
 
       {loading ? (

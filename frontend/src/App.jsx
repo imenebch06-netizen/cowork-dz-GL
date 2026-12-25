@@ -15,6 +15,7 @@ import HomePage from "./pages/HomePage";
 import LoginPage from "./pages/LoginPage";
 import MonEspacePage from "./pages/MonEspacePage";
 import NotFoundPage from "./pages/NotFoundPage";
+import RechercheDisponibilitePage from "./pages/salles/RechercheDisponibilitePage";
 import RegisterPage from "./pages/RegisterPage";
 import SalleDetailPage from "./pages/SalleDetailPage";
 import SallesPage from "./pages/SallesPage";
@@ -35,6 +36,10 @@ function App() {
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
                 <Route path="/salles" element={<SallesPage />} />
+                <Route
+                  path="/salles/disponibilite"
+                  element={<RechercheDisponibilitePage />}
+                />
                 <Route path="/salles/:id" element={<SalleDetailPage />} />
                 <Route path="/403" element={<AccessDeniedPage />} />
                 <Route path="/accueil" element={<Navigate to="/" replace />} />

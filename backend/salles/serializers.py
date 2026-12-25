@@ -2,9 +2,11 @@
 
 from datetime import time
 
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.settings import api_settings
 
+from .disponibilite import ALGIERS_TZ
 from .models import Equipement, ImageSalle, Salle
 
 
@@ -56,6 +58,58 @@ class ImageSalleUploadSerializer(serializers.Serializer):
         max_length=120, required=False, allow_blank=True, default=""
     )
     est_principale = serializers.BooleanField(required=False, default=False)
+
+
+class DisponibiliteQuerySerializer(serializers.Serializer):
+    """Validation typée des paramètres de `GET /api/salles/disponibles/`.
+
+    La date et les heures sont interprétées en heure d'Alger
+    (``Africa/Algiers``, UTC+1 fixe), indépendamment de ``settings.TIME_ZONE``.
+    """
+
+    date = serializers.DateField(
+        error_messages={
+            "required": "La date est obligatoire (format AAAA-MM-JJ).",
+            "invalid": "La date doit être au format AAAA-MM-JJ (heure d'Alger).",
+        }
+    )
+    heure_debut = serializers.TimeField(
+        error_messages={
+            "required": (
+                "L'heure de début est obligatoire (format HH:MM, heure d'Alger)."
+            ),
+            "invalid": "L'heure de début doit être au format HH:MM (heure d'Alger).",
+        }
+    )
+    heure_fin = serializers.TimeField(
+        error_messages={
+            "required": "L'heure de fin est obligatoire (format HH:MM, heure d'Alger).",
+            "invalid": "L'heure de fin doit être au format HH:MM (heure d'Alger).",
+        }
+    )
+    capacite_min = serializers.IntegerField(
+        required=False, min_value=1, max_value=10000
+    )
+    recherche = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    ville = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    wilaya = serializers.CharField(required=False, allow_blank=True, max_length=60)
+
+    def validate_date(self, value):
+        aujourdhui_alger = timezone.now().astimezone(ALGIERS_TZ).date()
+        if value < aujourdhui_alger:
+            raise serializers.ValidationError("La date ne peut pas être dans le passé.")
+        return value
+
+    def validate(self, attrs):
+        if attrs["heure_fin"] <= attrs["heure_debut"]:
+            raise serializers.ValidationError(
+                {
+                    "heure_fin": (
+                        "L'heure de fin doit être postérieure à l'heure de début."
+                    )
+                }
+            )
+        return attrs
 
 
 class SalleSerializer(serializers.ModelSerializer):
