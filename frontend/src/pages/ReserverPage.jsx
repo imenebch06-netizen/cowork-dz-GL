@@ -24,7 +24,6 @@ import Card, { CardHeader } from "../components/ui/Card";
 import ErrorBanner from "../components/ui/ErrorBanner";
 import Input from "../components/ui/Input";
 import PageHeader from "../components/ui/PageHeader";
-import Select from "../components/ui/Select";
 import Spinner from "../components/ui/Spinner";
 import { useToast } from "../components/ui/toast-context";
 import { useAuth } from "../context/auth-context";
@@ -45,18 +44,43 @@ function dateAlgiers(deltaJours = 0) {
   return date.toISOString().slice(0, 10);
 }
 
-function optionsHeures(ouverture, fermeture) {
-  const debut = Number(String(ouverture ?? "08:00:00").slice(0, 2));
-  const fin = Number(String(fermeture ?? "20:00:00").slice(0, 2));
-  const options = [];
-  for (let heure = debut; heure <= fin; heure += 1) {
-    options.push(`${String(heure).padStart(2, "0")}:00`);
+/** Normalise "9:30" / "13:30:00" en "HH:MM" ; "" si l'heure est invalide. */
+function normaliserHeure(valeur) {
+  if (!/^\d{1,2}:\d{2}(:\d{2})?$/.test(valeur)) return "";
+  const [heures, minutes] = valeur.split(":").map(Number);
+  if (heures > 23 || minutes > 59) return "";
+  return `${String(heures).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+function minutesDepuisMinuit(heure) {
+  const [heures, minutes] = heure.split(":").map(Number);
+  return heures * 60 + minutes;
+}
+
+function heureDepuisMinutes(total) {
+  const borne = Math.max(0, Math.min(23 * 60 + 59, total));
+  return `${String(Math.floor(borne / 60)).padStart(2, "0")}:${String(
+    borne % 60
+  ).padStart(2, "0")}`;
+}
+
+/** Créneau par défaut (09:00–11:00) ajusté aux horaires réels de la salle. */
+function creneauParDefaut(ouverture, fermeture) {
+  const ouverte = normaliserHeure(formatHeure(ouverture)) || "08:00";
+  const fermee = normaliserHeure(formatHeure(fermeture)) || "20:00";
+  const minOuverture = minutesDepuisMinuit(ouverte);
+  const maxFermeture = minutesDepuisMinuit(fermee);
+  let debut = Math.max(minOuverture, 9 * 60);
+  let fin = Math.min(maxFermeture, debut + 120);
+  if (fin <= debut) {
+    fin = maxFermeture;
+    debut = Math.max(minOuverture, fin - 120);
   }
-  return options;
+  return [heureDepuisMinutes(debut), heureDepuisMinutes(fin)];
 }
 
 function versIso(date, heure) {
-  return `${date}T${heure}:00${ALGERIE_OFFSET}`;
+  return `${date}T${normaliserHeure(heure)}:00${ALGERIE_OFFSET}`;
 }
 
 function formatMontant(valeur) {
@@ -131,16 +155,12 @@ function ReserverContent({ id }) {
         if (active) {
           setSalle(data);
           setLoadError(null);
-          const options = optionsHeures(
+          const [debut, fin] = creneauParDefaut(
             data.heure_ouverture,
             data.heure_fermeture
           );
-          const indexDebut = Math.max(0, options.indexOf("09:00"));
-          const indexFin = Math.min(options.length - 1, indexDebut + 2);
-          setHeureDebut(options[indexDebut] ?? "09:00");
-          setHeureFin(
-            options[indexFin > indexDebut ? indexFin : indexDebut] ?? "10:00"
-          );
+          setHeureDebut(debut);
+          setHeureFin(fin);
         }
       })
       .catch((err) => {
@@ -156,11 +176,13 @@ function ReserverContent({ id }) {
     };
   }, [id, retryKey]);
 
+  const debutNormalise = normaliserHeure(heureDebut);
+  const finNormalise = normaliserHeure(heureFin);
   const creneauValide = Boolean(
-    date && heureDebut && heureFin && heureFin > heureDebut
+    date && debutNormalise && finNormalise && finNormalise > debutNormalise
   );
-  const debutIso = creneauValide ? versIso(date, heureDebut) : null;
-  const finIso = creneauValide ? versIso(date, heureFin) : null;
+  const debutIso = creneauValide ? versIso(date, debutNormalise) : null;
+  const finIso = creneauValide ? versIso(date, finNormalise) : null;
 
   useEffect(() => {
     if (!salle || !debutIso || !finIso) return undefined;
@@ -212,7 +234,8 @@ function ReserverContent({ id }) {
 
   if (!salle) return null;
 
-  const options = optionsHeures(salle.heure_ouverture, salle.heure_fermeture);
+  const ouverture = formatHeure(salle.heure_ouverture);
+  const fermeture = formatHeure(salle.heure_fermeture);
   const image = getImagePrincipale(salle);
   const tarifHoraire = formatTarifHoraire(salle.tarif_horaire);
 
@@ -333,8 +356,7 @@ function ReserverContent({ id }) {
         </Badge>
         <Badge variant="neutral">
           <Clock3 size={13} className="mr-1" aria-hidden="true" />
-          {formatHeure(salle.heure_ouverture)} –{" "}
-          {formatHeure(salle.heure_fermeture)}
+          {ouverture ?? "—"} – {fermeture ?? "—"}
         </Badge>
       </div>
 
@@ -360,28 +382,29 @@ function ReserverContent({ id }) {
             />
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Select
+              <Input
                 label="Heure de début"
+                type="time"
+                step={60}
+                min={ouverture}
+                max={fermeture}
                 value={heureDebut}
                 onChange={(event) => {
                   setHeureDebut(event.target.value);
-                  if (heureFin <= event.target.value) {
-                    const index = options.indexOf(event.target.value);
-                    setHeureFin(options[index + 1] ?? event.target.value);
-                  }
                   effacerApercu();
                 }}
                 error={fieldErrors.debut}
-              >
-                {options.slice(0, -1).map((heure) => (
-                  <option key={heure} value={heure}>
-                    {heure}
-                  </option>
-                ))}
-              </Select>
+                hint={`Ouverture : ${ouverture ?? "08:00"} – ${
+                  fermeture ?? "20:00"
+                }`}
+              />
 
-              <Select
+              <Input
                 label="Heure de fin"
+                type="time"
+                step={60}
+                min={ouverture}
+                max={fermeture}
                 value={heureFin}
                 onChange={(event) => {
                   setHeureFin(event.target.value);
@@ -389,19 +412,13 @@ function ReserverContent({ id }) {
                 }}
                 error={
                   fieldErrors.fin ??
-                  (heureFin <= heureDebut
+                  (finNormalise &&
+                  debutNormalise &&
+                  finNormalise <= debutNormalise
                     ? "La fin doit être postérieure au début."
                     : undefined)
                 }
-              >
-                {options
-                  .filter((heure) => heure > heureDebut)
-                  .map((heure) => (
-                    <option key={heure} value={heure}>
-                      {heure}
-                    </option>
-                  ))}
-              </Select>
+              />
             </div>
 
             {submitError && (
