@@ -300,13 +300,6 @@ SPECTACULAR_SETTINGS = {
             ),
         },
         {
-            "name": "Réservations",
-            "description": (
-                "Création et consultation des réservations, avec aperçu "
-                "tarifaire."
-            ),
-        },
-        {
             "name": "Demandes gestionnaire",
             "description": (
                 "Dépôt du registre de commerce et instruction des demandes "
@@ -320,8 +313,8 @@ SPECTACULAR_SETTINGS = {
         {
             "name": "Réservations",
             "description": (
-                "Consultation des réservations par les étudiants, les "
-                "gestionnaires et les administrateurs."
+                "Création, aperçu tarifaire et consultation des réservations "
+                "par les étudiants, les gestionnaires et les administrateurs."
             ),
         },
         {
