@@ -219,6 +219,12 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# Cloudinary : lecture optionnelle (aucun secret en dur, aucun échec au démarrage
+# si les variables sont absentes). L'upload renvoie 503 tant qu'elles manquent.
+CLOUDINARY_CLOUD_NAME = env("CLOUDINARY_CLOUD_NAME", "")
+CLOUDINARY_API_KEY = env("CLOUDINARY_API_KEY", "")
+CLOUDINARY_API_SECRET = env("CLOUDINARY_API_SECRET", "")
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # CORS : le front local et l'URL Vercel de production sont fournis par l'env.

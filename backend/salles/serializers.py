@@ -46,6 +46,18 @@ class ImageSalleSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class ImageSalleUploadSerializer(serializers.Serializer):
+    """Entrée multipart de l'upload d'image (validation du fichier dans le service)."""
+
+    image = serializers.FileField(
+        help_text="Fichier JPEG, PNG ou WEBP de 5 Mo maximum."
+    )
+    legende = serializers.CharField(
+        max_length=120, required=False, allow_blank=True, default=""
+    )
+    est_principale = serializers.BooleanField(required=False, default=False)
+
+
 class SalleSerializer(serializers.ModelSerializer):
     """Sérialise une salle et ses relations en lecture/écriture."""
 

@@ -8,7 +8,7 @@ export const TYPE_SALLE_LABELS = {
   SALLE_CONFERENCE: "Salle de conférence",
 };
 
-/** Formate un tarif horaire décimal en francs algériens. */
+/** Formate un tarif horaire décimal en dinars algériens. */
 export function formatTarifHoraire(tarif) {
   if (tarif == null || tarif === "") return null;
   const value = Number(tarif);
@@ -54,4 +54,38 @@ export function getOpenStreetMapUrl(latitude, longitude) {
   const lat = encodeURIComponent(String(latitude));
   const lon = encodeURIComponent(String(longitude));
   return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`;
+}
+
+/** URL externe http(s) valide et dans la limite de 500 caractères. */
+export function isValidImageUrl(value) {
+  const url = String(value ?? "").trim();
+  if (!url || url.length > 500) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export const FORMATS_IMAGE_ACCEPTES = ["image/jpeg", "image/png", "image/webp"];
+export const ACCEPT_IMAGE = FORMATS_IMAGE_ACCEPTES.join(",");
+export const TAILLE_MAX_IMAGE = 5 * 1024 * 1024; // 5 Mo
+
+const EXTENSION_IMAGE_AUTORISEE = /\.(jpe?g|png|webp)$/i;
+
+/** Validation côté client avant l'envoi d'un fichier (format + taille). */
+export function validerFichierImage(file) {
+  if (!file) return "Sélectionnez une image à envoyer.";
+  if (
+    !FORMATS_IMAGE_ACCEPTES.includes(file.type) ||
+    !EXTENSION_IMAGE_AUTORISEE.test(file.name ?? "")
+  ) {
+    return "Format non pris en charge : utilisez une image JPEG, PNG ou WEBP.";
+  }
+  if (file.size === 0) return "Le fichier image est vide.";
+  if (file.size > TAILLE_MAX_IMAGE) {
+    return "Le fichier dépasse la taille maximale de 5 Mo.";
+  }
+  return null;
 }
