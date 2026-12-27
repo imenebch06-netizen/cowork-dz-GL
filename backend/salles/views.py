@@ -3,14 +3,21 @@
 from django.db import IntegrityError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
-from rest_framework import generics, serializers, viewsets
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_view,
+)
+from rest_framework import generics, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
+from .disponibilite import rechercher_salles_disponibles
 from .models import Equipement, ImageSalle, Salle
 from .permissions import (
     IsGestionnaire,
@@ -19,6 +26,7 @@ from .permissions import (
     _est_gestionnaire,
 )
 from .serializers import (
+    DisponibiliteQuerySerializer,
     EquipementSerializer,
     ImageSalleSerializer,
     ImageSalleUploadSerializer,
@@ -153,6 +161,110 @@ class SalleViewSet(viewsets.ModelViewSet):
             return self.get_paginated_response(serializer.data)
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
+
+
+@extend_schema(
+    tags=["Salles"],
+    summary="Rechercher les salles disponibles sur un créneau",
+    description=(
+        "Retourne les salles actives, ouvertes sur le créneau demandé et sans "
+        "réservation active (`A_VENIR` ou `EN_COURS`) chevauchante. La date et "
+        "les heures sont interprétées en heure d'Alger (`Africa/Algiers`, "
+        "UTC+1 fixe) puis converties en UTC pour la comparaison avec les "
+        "réservations (ex. 10:00 Alger = 09:00 UTC)."
+    ),
+    parameters=[
+        OpenApiParameter(
+            "date",
+            OpenApiTypes.DATE,
+            OpenApiParameter.QUERY,
+            required=True,
+            description=(
+                "Date du créneau (AAAA-MM-JJ, aujourd'hui ou future en heure d'Alger)."
+            ),
+        ),
+        OpenApiParameter(
+            "heure_debut",
+            OpenApiTypes.TIME,
+            OpenApiParameter.QUERY,
+            required=True,
+            description="Heure de début (HH:MM, heure d'Alger / UTC+1).",
+        ),
+        OpenApiParameter(
+            "heure_fin",
+            OpenApiTypes.TIME,
+            OpenApiParameter.QUERY,
+            required=True,
+            description=(
+                "Heure de fin (HH:MM, heure d'Alger / UTC+1), strictement "
+                "postérieure au début."
+            ),
+        ),
+        OpenApiParameter(
+            "capacite_min",
+            OpenApiTypes.INT,
+            OpenApiParameter.QUERY,
+            description="Capacité minimale souhaitée.",
+        ),
+        OpenApiParameter(
+            "recherche",
+            OpenApiTypes.STR,
+            OpenApiParameter.QUERY,
+            description="Recherche texte (nom, description, adresse, ville, wilaya).",
+        ),
+        OpenApiParameter(
+            "ville",
+            OpenApiTypes.STR,
+            OpenApiParameter.QUERY,
+            description="Filtre partiel sur la ville.",
+        ),
+        OpenApiParameter(
+            "wilaya",
+            OpenApiTypes.STR,
+            OpenApiParameter.QUERY,
+            description="Filtre partiel sur la wilaya.",
+        ),
+    ],
+    responses={
+        200: SalleSerializer(many=True),
+        400: OpenApiResponse(description="Paramètres invalides ou créneau incohérent."),
+        500: OpenApiResponse(description="Recherche momentanément indisponible."),
+    },
+)
+class SallesDisponiblesView(generics.ListAPIView):
+    """Liste les salles libres pour une date et une plage horaire en heure d'Alger."""
+
+    serializer_class = SalleSerializer
+    permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Salle.objects.none()
+        validateur = DisponibiliteQuerySerializer(data=self.request.query_params)
+        validateur.is_valid(raise_exception=True)
+        return rechercher_salles_disponibles(**validateur.validated_data)
+
+    def list(self, request, *args, **kwargs):
+        validateur = DisponibiliteQuerySerializer(data=request.query_params)
+        validateur.is_valid(raise_exception=True)
+        try:
+            queryset = rechercher_salles_disponibles(**validateur.validated_data)
+            page = self.paginate_queryset(queryset)
+            if page is not None:
+                serializer = self.get_serializer(page, many=True)
+                return self.get_paginated_response(serializer.data)
+            serializer = self.get_serializer(queryset, many=True)
+            return Response(serializer.data)
+        except Exception:
+            return Response(
+                {
+                    "detail": (
+                        "Impossible de rechercher les salles disponibles pour le "
+                        "moment. Veuillez réessayer."
+                    )
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
 
 @extend_schema_view(

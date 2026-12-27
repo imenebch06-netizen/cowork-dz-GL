@@ -8,6 +8,7 @@ from .views import (
     ImageSalleDetailView,
     ImageSalleListCreateView,
     ImageSalleUploadView,
+    SallesDisponiblesView,
     SalleViewSet,
 )
 
@@ -15,7 +16,14 @@ router = DefaultRouter()
 router.register("salles", SalleViewSet, basename="salle")
 router.register("equipements", EquipementViewSet, basename="equipement")
 
-urlpatterns = router.urls + [
+urlpatterns = [
+    # Placée avant le router pour éviter toute collision avec `/api/salles/<pk>/`.
+    path(
+        "salles/disponibles/",
+        SallesDisponiblesView.as_view(),
+        name="salles-disponibles",
+    ),
+    *router.urls,
     path(
         "salles/<uuid:salle_id>/images/",
         ImageSalleListCreateView.as_view(),
