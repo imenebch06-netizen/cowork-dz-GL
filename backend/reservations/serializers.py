@@ -49,3 +49,25 @@ class ReservationSerializer(serializers.ModelSerializer):
             "cree_le",
         )
         read_only_fields = fields
+
+
+class ReservationCreateSerializer(serializers.Serializer):
+    """Données attendues pour créer une réservation (US-14)."""
+
+    salle = serializers.PrimaryKeyRelatedField(
+        queryset=Salle.objects.all(),
+        error_messages={"does_not_exist": "Cette salle est introuvable."},
+    )
+    debut = serializers.DateTimeField()
+    fin = serializers.DateTimeField()
+
+    def validate(self, attrs):
+        if attrs["fin"] <= attrs["debut"]:
+            raise serializers.ValidationError(
+                {"fin": "La fin doit être postérieure au début."}
+            )
+        return attrs
+
+
+class ApercuTarifSerializer(ReservationCreateSerializer):
+    """Paramètres de l'aperçu tarifaire : mêmes champs que la création."""

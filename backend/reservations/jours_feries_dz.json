@@ -1,0 +1,13 @@
+{
+  "source": "Jours fériés fixes nationaux en Algérie (mois-jour)",
+  "dates": [
+    "01-01",
+    "05-01",
+    "06-19",
+    "07-05",
+    "08-15",
+    "11-01",
+    "11-18"
+  ],
+  "remarque": "Les jours fériés mobiles (fêtes religieuses) nécessitent un calendrier annuel mis à jour ; ils ne figurent pas dans cette liste fixe."
+}

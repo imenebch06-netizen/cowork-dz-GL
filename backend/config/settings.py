@@ -319,8 +319,8 @@ SPECTACULAR_SETTINGS = {
         {
             "name": "Réservations",
             "description": (
-                "Consultation des réservations par les étudiants, les "
-                "gestionnaires et les administrateurs."
+                "Création, aperçu tarifaire et consultation des réservations "
+                "par les étudiants, les gestionnaires et les administrateurs."
             ),
         },
         {

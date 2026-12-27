@@ -1,6 +1,6 @@
 """Tests du modèle Réservation et de la contrainte d'exclusion PostgreSQL."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import RoleUtilisateur
 from reservations.models import Reservation, StatutReservation
+from reservations.services import ALGERIA_TZ
 from salles.models import Salle
 
 DEBUT = datetime(2026, 12, 24, 9, 0, tzinfo=timezone.utc)
@@ -244,3 +245,268 @@ def test_api_mes_reservations_et_filtre_par_statut():
     assert len(client.get("/api/reservations/mes-reservations/").json()) == 2
     filtrees = client.get("/api/reservations/mes-reservations/?statut=TERMINEE").json()
     assert [item["id"] for item in filtrees] == [str(terminee.id)]
+
+
+# Création de réservation et aperçu tarifaire (US-14)
+
+
+def creneau_futur(*, jours=2, heure=14, duree_heures=2):
+    """Retourne un créneau ISO futur en heure locale algérienne (UTC+1)."""
+    jour = datetime.now(ALGERIA_TZ).date() + timedelta(days=jours)
+    debut = datetime.combine(
+        jour, datetime.min.time().replace(hour=heure), tzinfo=ALGERIA_TZ
+    )
+    return debut, debut + timedelta(hours=duree_heures)
+
+
+def payload_creation(salle, debut, fin):
+    return {"salle": str(salle.id), "debut": debut.isoformat(), "fin": fin.isoformat()}
+
+
+@pytest.mark.django_db
+def test_api_creation_reservation_exige_authentification():
+    gestionnaire = creer_utilisateur(
+        "gest.post@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    salle = creer_salle(gestionnaire)
+    debut, fin = creneau_futur()
+
+    reponse = APIClient().post(
+        "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+    )
+    assert reponse.status_code == 401
+    assert Reservation.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_api_creation_reservation_calcule_le_tarif():
+    gestionnaire = creer_utilisateur(
+        "gest.creer@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.creer@example.com")
+    salle = creer_salle(gestionnaire)
+    debut, fin = creneau_futur()
+
+    client = APIClient()
+    client.force_authenticate(etudiant)
+    reponse = client.post(
+        "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+    )
+
+    assert reponse.status_code == 201
+    data = reponse.json()
+    assert data["statut"] == StatutReservation.A_VENIR
+    assert data["etudiant_email"] == etudiant.email
+    assert data["salle"]["nom"] == salle.nom
+    assert data["duree_minutes"] == 120
+    assert data["tarif_base"] == "20.00"
+    assert data["montant_reduction"] == "0.00"
+    assert data["tarif_final"] == "20.00"
+    assert Reservation.objects.get(pk=data["id"]).etudiant == etudiant
+
+
+@pytest.mark.django_db
+def test_api_creation_reduction_heures_creuses_et_email_universitaire():
+    gestionnaire = creer_utilisateur(
+        "gest.reduction@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.reduction@example.com")
+    universitaire = creer_utilisateur("etu.reduction@univ-alger.dz")
+    salle = creer_salle(gestionnaire)
+    debut, fin = creneau_futur(heure=9, duree_heures=2)
+
+    client = APIClient()
+    client.force_authenticate(etudiant)
+    creneaux = client.post(
+        "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+    )
+    assert creneaux.status_code == 201
+    assert creneaux.json()["montant_reduction"] == "6.00"
+    assert creneaux.json()["tarif_final"] == "14.00"
+
+    # email universitaire : -30 % sur un créneau hors heures creuses
+    debut, fin = creneau_futur(jours=3, heure=14, duree_heures=2)
+    client.force_authenticate(universitaire)
+    reponse = client.post(
+        "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+    )
+    assert reponse.status_code == 201
+    assert reponse.json()["montant_reduction"] == "6.00"
+    assert reponse.json()["tarif_final"] == "14.00"
+
+
+@pytest.mark.django_db
+def test_api_chevauchement_renvoie_409_propre():
+    """Le test d'intégration chevauchement → 409 (docs/uml/sequence.md)."""
+    gestionnaire = creer_utilisateur(
+        "gest.conflit@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.conflit@example.com")
+    autre = creer_utilisateur("etu.conflit2@example.com")
+    salle = creer_salle(gestionnaire)
+    debut, fin = creneau_futur()
+
+    client = APIClient()
+    client.force_authenticate(etudiant)
+    premiere = client.post(
+        "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+    )
+    assert premiere.status_code == 201
+
+    # Même salle, créneau qui se croise : 409 avec message métier en français
+    client.force_authenticate(autre)
+    conflit = client.post(
+        "/api/reservations/",
+        payload_creation(salle, debut + timedelta(hours=1), fin + timedelta(hours=1)),
+        format="json",
+    )
+    assert conflit.status_code == 409
+    assert conflit.json()["detail"] == "Cette salle est déjà réservée sur ce créneau."
+    assert Reservation.objects.count() == 1
+
+    # Un créneau contigu [) reste autorisé
+    contigu = client.post(
+        "/api/reservations/",
+        payload_creation(salle, fin, fin + timedelta(hours=1)),
+        format="json",
+    )
+    assert contigu.status_code == 201
+
+
+@pytest.mark.django_db
+def test_api_quota_deux_reservations_actives():
+    gestionnaire = creer_utilisateur(
+        "gest.quota@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.quota@example.com")
+    salle = creer_salle(gestionnaire)
+
+    client = APIClient()
+    client.force_authenticate(etudiant)
+    for jours in (2, 3):
+        debut, fin = creneau_futur(jours=jours)
+        assert (
+            client.post(
+                "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+            ).status_code
+            == 201
+        )
+
+    debut, fin = creneau_futur(jours=4)
+    reponse = client.post(
+        "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+    )
+    assert reponse.status_code == 400
+    assert "Limite de 2 réservations actives atteinte" in reponse.json()["detail"]
+
+    # Une réservation annulée libère une place dans le quota
+    Reservation.objects.filter(etudiant=etudiant).update(
+        statut=StatutReservation.ANNULEE
+    )
+    assert (
+        client.post(
+            "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+        ).status_code
+        == 201
+    )
+
+
+@pytest.mark.django_db
+def test_api_creation_refuse_creneau_invalide_ou_salle_inactive():
+    gestionnaire = creer_utilisateur(
+        "gest.invalide@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.invalide@example.com")
+    salle = creer_salle(gestionnaire)
+    client = APIClient()
+    client.force_authenticate(etudiant)
+
+    # Créneau dans le passé
+    passe = datetime.now(ALGERIA_TZ) - timedelta(hours=2)
+    reponse = client.post(
+        "/api/reservations/",
+        payload_creation(salle, passe, passe + timedelta(hours=1)),
+        format="json",
+    )
+    assert reponse.status_code == 400
+
+    # Fin avant début (validation serializer)
+    debut, fin = creneau_futur()
+    reponse = client.post(
+        "/api/reservations/", payload_creation(salle, fin, debut), format="json"
+    )
+    assert reponse.status_code == 400
+    assert "fin" in reponse.json()
+
+    # Hors horaires d'ouverture (08:00 - 20:00)
+    reponse = client.post(
+        "/api/reservations/",
+        payload_creation(salle, debut, debut + timedelta(hours=12)),
+        format="json",
+    )
+    assert reponse.status_code == 400
+
+    # Salle inactive
+    salle.est_active = False
+    salle.save(update_fields=["est_active"])
+    reponse = client.post(
+        "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+    )
+    assert reponse.status_code == 400
+    assert Reservation.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_api_creation_refuse_jour_ferie():
+    gestionnaire = creer_utilisateur(
+        "gest.ferie@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.ferie@example.com")
+    salle = creer_salle(gestionnaire)
+    client = APIClient()
+    client.force_authenticate(etudiant)
+
+    annee = datetime.now(ALGERIA_TZ).year
+    jour = date(annee, 7, 5)
+    if jour <= datetime.now(ALGERIA_TZ).date():
+        jour = date(annee + 1, 7, 5)
+    debut = datetime.combine(jour, time(14), tzinfo=ALGERIA_TZ)
+    fin = debut + timedelta(hours=2)
+
+    reponse = client.post(
+        "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+    )
+    assert reponse.status_code == 400
+    assert reponse.json()["detail"] == "Réservation impossible un jour férié."
+    assert Reservation.objects.count() == 0
+
+    # Une salle ouverte les jours fériés reste réservable.
+    salle.fermee_jours_feries = False
+    salle.save(update_fields=["fermee_jours_feries"])
+    assert (
+        client.post(
+            "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+        ).status_code
+        == 201
+    )
+
+
+@pytest.mark.django_db
+def test_api_apercu_tarif_sans_ecriture():
+    gestionnaire = creer_utilisateur(
+        "gest.apercu@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.apercu@example.com")
+    salle = creer_salle(gestionnaire)
+    debut, fin = creneau_futur(heure=9, duree_heures=2)
+    params = payload_creation(salle, debut, fin)
+
+    assert APIClient().get("/api/reservations/apercu-tarif/", params).status_code == 401
+
+    client = APIClient()
+    client.force_authenticate(etudiant)
+    reponse = client.get("/api/reservations/apercu-tarif/", params)
+    assert reponse.status_code == 200
+    assert reponse.json()["tarif_final"] == "14.00"
+    assert reponse.json()["duree_minutes"] == 120
+    assert Reservation.objects.count() == 0

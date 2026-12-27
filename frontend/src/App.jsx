@@ -16,6 +16,7 @@ import LoginPage from "./pages/LoginPage";
 import MonEspacePage from "./pages/MonEspacePage";
 import NotFoundPage from "./pages/NotFoundPage";
 import RegisterPage from "./pages/RegisterPage";
+import ReserverPage from "./pages/ReserverPage";
 import SalleDetailPage from "./pages/SalleDetailPage";
 import SallesPage from "./pages/SallesPage";
 import ProtectedRoute from "./routes/ProtectedRoute";
@@ -64,6 +65,14 @@ function App() {
                   }
                 />
 
+                <Route
+                  path="/reserver/:id"
+                  element={
+                    <ProtectedRoute>
+                      <ReserverPage />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/mon-espace"
                   element={

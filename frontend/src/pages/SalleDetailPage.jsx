@@ -1,4 +1,11 @@
-import { ArrowLeft, Clock3, ExternalLink, MapPin, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarCheck,
+  Clock3,
+  ExternalLink,
+  MapPin,
+  Users,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getErrorKind } from "../api/errors";
@@ -127,10 +134,17 @@ function SalleDetailContent({ id }) {
           </>
         }
         actions={
-          <ButtonLink to="/salles" variant="secondary">
-            <ArrowLeft size={15} aria-hidden="true" />
-            Retour aux salles
-          </ButtonLink>
+          salle.est_active ? (
+            <ButtonLink to={`/reserver/${salle.id}`}>
+              <CalendarCheck size={15} aria-hidden="true" />
+              Réserver cette salle
+            </ButtonLink>
+          ) : (
+            <ButtonLink to="/salles" variant="secondary">
+              <ArrowLeft size={15} aria-hidden="true" />
+              Retour aux salles
+            </ButtonLink>
+          )
         }
       />
 
@@ -289,14 +303,23 @@ function SalleDetailContent({ id }) {
           </Card>
 
           <Card className="border-sand/40 bg-sand-soft/60">
-            <Badge variant="sand">Bientôt disponible</Badge>
+            <Badge variant="sand">
+              {salle.est_active ? "Réservation en ligne" : "Salle inactive"}
+            </Badge>
             <h2 className="mt-3 font-display text-base font-semibold text-ink">
-              Réservation en ligne
+              Réserver un créneau
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              La réservation en ligne de cette salle arrivera prochainement. En
-              attendant, vous pouvez consulter ses équipements et ses horaires.
+              {salle.est_active
+                ? "Choisissez une date et un horaire, puis vérifiez le tarif estimé avant de confirmer. Connexion requise."
+                : "Cette salle n'est pas disponible à la réservation pour le moment."}
             </p>
+            {salle.est_active && (
+              <ButtonLink to={`/reserver/${salle.id}`} className="mt-4 w-full">
+                <CalendarCheck size={16} aria-hidden="true" />
+                Réserver
+              </ButtonLink>
+            )}
           </Card>
         </aside>
       </div>

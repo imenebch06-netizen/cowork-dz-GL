@@ -134,6 +134,13 @@ class User(AbstractBaseUser, PermissionsMixin):
         """Indique si l'utilisateur possède le rôle administrateur."""
         return self.role == RoleUtilisateur.ADMIN
 
+    def est_email_universitaire(self):
+        """Indique si l'adresse e-mail provient d'un domaine universitaire."""
+        domaine = (self.email or "").strip().lower().rsplit("@", 1)[-1]
+        return domaine.endswith((".edu", ".edu.dz", ".ac.dz")) or domaine.startswith(
+            "univ-"
+        )
+
     def get_full_name(self):
         """Retourne le prénom suivi du nom."""
         return f"{self.prenom} {self.nom}".strip()
