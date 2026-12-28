@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: dz-cowork-api
+    name: dz-cowork-api-imenebch06
     runtime: python
     plan: free
     rootDir: backend
@@ -16,9 +16,5 @@ services:
         value: "False"
       - key: DATABASE_URL
         sync: false
-      - key: ALLOWED_HOSTS
-        sync: false
       - key: CORS_ALLOWED_ORIGINS
-        sync: false
-      - key: CSRF_TRUSTED_ORIGINS
-        sync: false
+        value: http://localhost:5173,http://localhost:5174
