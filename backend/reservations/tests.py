@@ -147,14 +147,15 @@ def test_api_etudiant_ne_voit_que_ses_reservations():
     etudiant = creer_utilisateur("etu.api@example.com")
     autre = creer_utilisateur("autre.api@example.com")
     salle = creer_salle(gestionnaire)
+    futur = datetime.now(timezone.utc) + timedelta(days=30)
     sienne = creer_reservation(
-        etudiant, salle, debut=DEBUT, fin=DEBUT + timedelta(hours=1)
+        etudiant, salle, debut=futur, fin=futur + timedelta(hours=1)
     )
     autre_reservation = creer_reservation(
         autre,
         salle,
-        debut=DEBUT + timedelta(hours=2),
-        fin=DEBUT + timedelta(hours=3),
+        debut=futur + timedelta(hours=2),
+        fin=futur + timedelta(hours=3),
     )
 
     client = APIClient()
@@ -224,11 +225,12 @@ def test_api_mes_reservations_et_filtre_par_statut():
     )
     etudiant = creer_utilisateur("etu.mes@example.com")
     salle = creer_salle(gestionnaire)
+    futur = datetime.now(timezone.utc) + timedelta(days=30)
     creer_reservation(
         etudiant,
         salle,
-        debut=DEBUT,
-        fin=DEBUT + timedelta(hours=1),
+        debut=futur,
+        fin=futur + timedelta(hours=1),
         statut=StatutReservation.A_VENIR,
     )
     terminee = creer_reservation(
@@ -510,3 +512,184 @@ def test_api_apercu_tarif_sans_ecriture():
     assert reponse.json()["tarif_final"] == "14.00"
     assert reponse.json()["duree_minutes"] == 120
     assert Reservation.objects.count() == 0
+
+
+# Annulation de réservation (US-15)
+
+
+@pytest.mark.django_db
+def test_api_annulation_reservation_par_proprietaire():
+    gestionnaire = creer_utilisateur(
+        "gest.annul@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.annul@example.com")
+    salle = creer_salle(gestionnaire)
+    reservation = creer_reservation(
+        etudiant,
+        salle,
+        debut=DEBUT + timedelta(days=30),
+        fin=DEBUT + timedelta(days=30, hours=1),
+        statut=StatutReservation.A_VENIR,
+    )
+
+    client = APIClient()
+    client.force_authenticate(etudiant)
+    reponse = client.post(f"/api/reservations/{reservation.id}/annuler/")
+
+    assert reponse.status_code == 200
+    assert reponse.json()["statut"] == StatutReservation.ANNULEE
+    reservation.refresh_from_db()
+    assert reservation.statut == StatutReservation.ANNULEE
+
+
+@pytest.mark.django_db
+def test_api_annulation_exige_authentification():
+    gestionnaire = creer_utilisateur(
+        "gest.annul.auth@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.annul.auth@example.com")
+    salle = creer_salle(gestionnaire)
+    reservation = creer_reservation(
+        etudiant,
+        salle,
+        debut=DEBUT + timedelta(days=31),
+        fin=DEBUT + timedelta(days=31, hours=1),
+    )
+
+    reponse = APIClient().post(f"/api/reservations/{reservation.id}/annuler/")
+    assert reponse.status_code == 401
+    reservation.refresh_from_db()
+    assert reservation.statut == StatutReservation.A_VENIR
+
+
+@pytest.mark.django_db
+def test_api_annulation_refusee_si_pas_proprietaire():
+    gestionnaire = creer_utilisateur(
+        "gest.annul.other@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    proprietaire = creer_utilisateur("etu.annul.owner@example.com")
+    autre = creer_utilisateur("etu.annul.other@example.com")
+    salle = creer_salle(gestionnaire)
+    reservation = creer_reservation(
+        proprietaire,
+        salle,
+        debut=DEBUT + timedelta(days=32),
+        fin=DEBUT + timedelta(days=32, hours=1),
+    )
+
+    client = APIClient()
+    client.force_authenticate(autre)
+    reponse = client.post(f"/api/reservations/{reservation.id}/annuler/")
+
+    assert reponse.status_code == 403
+    assert (
+        reponse.json()["detail"]
+        == "Vous ne pouvez annuler que vos propres réservations."
+    )
+    reservation.refresh_from_db()
+    assert reservation.statut == StatutReservation.A_VENIR
+
+
+@pytest.mark.django_db
+def test_api_gestionnaire_annule_sa_propre_reservation_sur_salle_dautrui():
+    """Un gestionnaire peut annuler sa réservation, même hors de ses salles."""
+    proprietaire_salle = creer_utilisateur(
+        "gest.annul.salle@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    gestionnaire_client = creer_utilisateur(
+        "gest.annul.client@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    salle = creer_salle(proprietaire_salle)
+    reservation = creer_reservation(
+        gestionnaire_client,
+        salle,
+        debut=DEBUT + timedelta(days=34),
+        fin=DEBUT + timedelta(days=34, hours=1),
+    )
+
+    client = APIClient()
+    client.force_authenticate(gestionnaire_client)
+    assert client.get("/api/reservations/mes-reservations/").json()[0]["id"] == str(
+        reservation.id
+    )
+    reponse = client.post(f"/api/reservations/{reservation.id}/annuler/")
+
+    assert reponse.status_code == 200
+    assert reponse.json()["statut"] == StatutReservation.ANNULEE
+    reservation.refresh_from_db()
+    assert reservation.statut == StatutReservation.ANNULEE
+
+
+@pytest.mark.django_db
+def test_api_annulation_refusee_si_statut_non_annulable():
+    gestionnaire = creer_utilisateur(
+        "gest.annul.statut@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.annul.statut@example.com")
+    salle = creer_salle(gestionnaire)
+    reservation = creer_reservation(
+        etudiant,
+        salle,
+        debut=DEBUT + timedelta(days=33),
+        fin=DEBUT + timedelta(days=33, hours=1),
+        statut=StatutReservation.TERMINEE,
+    )
+
+    client = APIClient()
+    client.force_authenticate(etudiant)
+    reponse = client.post(f"/api/reservations/{reservation.id}/annuler/")
+
+    assert reponse.status_code == 400
+    assert (
+        reponse.json()["detail"] == "Seule une réservation à venir peut être annulée."
+    )
+    reservation.refresh_from_db()
+    assert reservation.statut == StatutReservation.TERMINEE
+
+
+# Synchronisation des statuts des créneaux passés (US-15)
+
+
+@pytest.mark.django_db
+def test_api_reservation_passee_devient_terminee_et_n_est_plus_annulable():
+    gestionnaire = creer_utilisateur(
+        "gest.statut.passe@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.statut.passe@example.com")
+    salle = creer_salle(gestionnaire)
+    passe = datetime.now(timezone.utc) - timedelta(hours=3)
+    reservation = creer_reservation(
+        etudiant, salle, debut=passe, fin=passe + timedelta(hours=2)
+    )
+
+    client = APIClient()
+    client.force_authenticate(etudiant)
+    data = client.get("/api/reservations/mes-reservations/").json()
+    assert data[0]["statut"] == StatutReservation.TERMINEE
+    reservation.refresh_from_db()
+    assert reservation.statut == StatutReservation.TERMINEE
+
+    reponse = client.post(f"/api/reservations/{reservation.id}/annuler/")
+    assert reponse.status_code == 400
+    reservation.refresh_from_db()
+    assert reservation.statut == StatutReservation.TERMINEE
+
+
+@pytest.mark.django_db
+def test_api_reservation_en_cours_devient_en_cours():
+    gestionnaire = creer_utilisateur(
+        "gest.statut.cours@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.statut.cours@example.com")
+    salle = creer_salle(gestionnaire)
+    debut = datetime.now(timezone.utc) - timedelta(minutes=30)
+    reservation = creer_reservation(
+        etudiant, salle, debut=debut, fin=debut + timedelta(hours=2)
+    )
+
+    client = APIClient()
+    client.force_authenticate(etudiant)
+    data = client.get("/api/reservations/").json()
+    assert data[0]["statut"] == StatutReservation.EN_COURS
+    reservation.refresh_from_db()
+    assert reservation.statut == StatutReservation.EN_COURS

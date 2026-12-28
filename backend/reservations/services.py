@@ -116,6 +116,7 @@ def create_reservation(
     demandes concurrentes ; la contrainte d'exclusion PostgreSQL
     (``reservation_no_overlap_active``) reste le dernier rempart atomique.
     """
+    synchroniser_statuts_reservations(utilisateur)
     if not salle.est_active:
         raise ErreurReservation("Cette salle n'est pas disponible à la réservation.")
 
@@ -166,3 +167,43 @@ def create_reservation(
         if "reservation_fin_apres_debut" in message:
             raise ErreurReservation("La fin doit être postérieure au début.") from exc
         raise
+
+
+def synchroniser_statuts_reservations(utilisateur=None) -> None:
+    """Met à jour les statuts A_VENIR dont le créneau a débuté ou est terminé.
+
+    Aucun job planifié ne fait évoluer les statuts : on les synchronise à la
+    lecture et avant les opérations métier pour qu'une réservation passée ne
+    reste pas « à venir » (et ne bloque plus le quota / les créneaux).
+    """
+    maintenant = timezone.now()
+    terminees = Reservation.objects.filter(
+        statut=StatutReservation.A_VENIR, fin__lte=maintenant
+    )
+    en_cours = Reservation.objects.filter(
+        statut=StatutReservation.A_VENIR,
+        debut__lte=maintenant,
+        fin__gt=maintenant,
+    )
+    if utilisateur is not None:
+        terminees = terminees.filter(etudiant=utilisateur)
+        en_cours = en_cours.filter(etudiant=utilisateur)
+
+    en_cours.update(statut=StatutReservation.EN_COURS, modifie_le=maintenant)
+    terminees.update(statut=StatutReservation.TERMINEE, modifie_le=maintenant)
+
+
+def annuler_reservation(utilisateur, reservation: Reservation) -> Reservation:
+    """Annule une réservation à venir dont l'utilisateur est le réservataire."""
+    if reservation.etudiant_id != utilisateur.id:
+        raise ErreurReservation(
+            "Vous ne pouvez annuler que vos propres réservations.", status=403
+        )
+    synchroniser_statuts_reservations(utilisateur)
+    reservation.refresh_from_db(fields=["statut"])
+    if reservation.statut != StatutReservation.A_VENIR:
+        raise ErreurReservation("Seule une réservation à venir peut être annulée.")
+
+    reservation.statut = StatutReservation.ANNULEE
+    reservation.save(update_fields=["statut", "modifie_le"])
+    return reservation

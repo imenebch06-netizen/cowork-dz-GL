@@ -5,6 +5,7 @@ from decimal import Decimal
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import mixins, status
 from rest_framework.decorators import action
+from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
@@ -20,8 +21,10 @@ from .serializers import (
 from .services import (
     ConflitReservation,
     ErreurReservation,
+    annuler_reservation,
     apercu_tarif,
     create_reservation,
+    synchroniser_statuts_reservations,
 )
 
 
@@ -72,6 +75,7 @@ class ReservationViewSet(mixins.CreateModelMixin, ReadOnlyModelViewSet):
         if getattr(self, "swagger_fake_view", False):
             return Reservation.objects.none()
         utilisateur = self.request.user
+        synchroniser_statuts_reservations()
         queryset = Reservation.objects.select_related("salle", "etudiant")
 
         if not (
@@ -106,11 +110,47 @@ class ReservationViewSet(mixins.CreateModelMixin, ReadOnlyModelViewSet):
 
     @extend_schema(
         tags=["Réservations"],
+        summary="Annuler une réservation",
+        description=(
+            "Annule une réservation à venir appartenant à l'utilisateur "
+            "authentifié. Seule une réservation au statut A_VENIR peut être annulée."
+        ),
+        request=None,
+        responses={
+            200: ReservationSerializer,
+            400: OpenApiResponse(description="Réservation non annulable."),
+            401: OpenApiResponse(description="Authentification requise."),
+            403: OpenApiResponse(description="Réservation d'un autre utilisateur."),
+            404: OpenApiResponse(description="Réservation introuvable."),
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="annuler")
+    def annuler(self, request, pk=None):
+        # On ne passe pas par self.get_object() : son queryset dépend du rôle
+        # (gestionnaire -> salles possédées), alors que l'annulation est toujours
+        # faite en tant que réservataire (cf. /mes-reservations/).
+        reservation = get_object_or_404(
+            Reservation.objects.select_related("salle", "etudiant"),
+            pk=pk,
+        )
+        try:
+            reservation = annuler_reservation(request.user, reservation)
+        except ErreurReservation as exc:
+            return Response({"detail": str(exc)}, status=exc.status)
+
+        data = ReservationSerializer(
+            reservation, context=self.get_serializer_context()
+        ).data
+        return Response(data)
+
+    @extend_schema(
+        tags=["Réservations"],
         summary="Lister mes réservations",
         responses={200: ReservationSerializer(many=True)},
     )
     @action(detail=False, methods=["get"], url_path="mes-reservations")
     def mes_reservations(self, request):
+        synchroniser_statuts_reservations(request.user)
         queryset = Reservation.objects.filter(etudiant=request.user).select_related(
             "salle", "etudiant"
         )

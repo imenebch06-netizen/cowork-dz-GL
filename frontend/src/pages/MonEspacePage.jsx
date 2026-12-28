@@ -14,13 +14,14 @@ import { useEffect, useState } from "react";
 import { fetchDemandes } from "../api/demandes";
 import { getApiErrorMessage } from "../api/errors";
 import { fetchExperiences } from "../api/experiences";
-import { fetchMesReservations } from "../api/reservations";
+import { annulerReservation, fetchMesReservations } from "../api/reservations";
 import ExperienceManager from "../components/profile/ExperienceManager";
 import ProfileForm from "../components/profile/ProfileForm";
 import Alert from "../components/ui/Alert";
 import Badge from "../components/ui/Badge";
 import Button, { ButtonLink } from "../components/ui/Button";
 import Card from "../components/ui/Card";
+import ConfirmModal from "../components/ui/ConfirmModal";
 import PageHeader from "../components/ui/PageHeader";
 import Spinner from "../components/ui/Spinner";
 import StatCard from "../components/ui/StatCard";
@@ -34,11 +35,14 @@ const ROLE_LABELS = {
   ADMIN: "Administrateur",
 };
 
+// L'API renvoie des dates UTC ; on affiche systématiquement l'heure d'Algérie
+// (UTC+1) pour éviter un décalage de jour selon le fuseau du navigateur.
 function formatDate(value) {
   if (!value) return "—";
-  return new Intl.DateTimeFormat("fr-DZ", { dateStyle: "medium" }).format(
-    new Date(value)
-  );
+  return new Intl.DateTimeFormat("fr-DZ", {
+    dateStyle: "medium",
+    timeZone: "Africa/Algiers",
+  }).format(new Date(value));
 }
 
 function formatDateTime(value) {
@@ -46,6 +50,7 @@ function formatDateTime(value) {
   return new Intl.DateTimeFormat("fr-DZ", {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone: "Africa/Algiers",
   }).format(new Date(value));
 }
 
@@ -69,6 +74,9 @@ export default function MonEspacePage() {
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [editingProfile, setEditingProfile] = useState(false);
+
+  const [reservationAAnnuler, setReservationAAnnuler] = useState(null);
+  const [annulationEnCours, setAnnulationEnCours] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,6 +112,24 @@ export default function MonEspacePage() {
   function recharger() {
     setLoading(true);
     setReloadKey((key) => key + 1);
+  }
+
+  async function confirmerAnnulation() {
+    if (!reservationAAnnuler) return;
+
+    setAnnulationEnCours(true);
+    try {
+      const miseAJour = await annulerReservation(reservationAAnnuler.id);
+      setReservations((courantes) =>
+        courantes.map((item) => (item.id === miseAJour.id ? miseAJour : item))
+      );
+      setReservationAAnnuler(null);
+      show("Réservation annulée.", "success");
+    } catch (requestError) {
+      show(getApiErrorMessage(requestError), "error");
+    } finally {
+      setAnnulationEnCours(false);
+    }
   }
 
   function handleProfileSaved(updated) {
@@ -260,11 +286,24 @@ export default function MonEspacePage() {
                               {formatDateTime(reservation.fin)}
                             </p>
                           </div>
-                          <div className="text-right">
+                          <div className="flex flex-col items-end gap-2 text-right">
                             <StatusBadge status={reservation.statut} />
-                            <p className="mt-1.5 text-sm font-semibold text-ink">
+                            <p className="text-sm font-semibold text-ink">
                               {formatMontant(reservation.tarif_final)}
                             </p>
+                            {reservation.statut === "A_VENIR" &&
+                              new Date(reservation.debut) > new Date() && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 px-3 text-xs"
+                                  onClick={() =>
+                                    setReservationAAnnuler(reservation)
+                                  }
+                                >
+                                  Annuler
+                                </Button>
+                              )}
                           </div>
                         </div>
                       </li>
@@ -463,6 +502,32 @@ export default function MonEspacePage() {
           </div>
         </>
       )}
+
+      <ConfirmModal
+        open={Boolean(reservationAAnnuler)}
+        title="Annuler cette réservation ?"
+        description={
+          reservationAAnnuler ? (
+            <>
+              <p>
+                La réservation de{" "}
+                <strong className="font-semibold text-ink">
+                  {reservationAAnnuler.salle?.nom}
+                </strong>{" "}
+                du {formatDateTime(reservationAAnnuler.debut)} au{" "}
+                {formatDateTime(reservationAAnnuler.fin)} sera annulée.
+              </p>
+              <p className="mt-2">
+                Le créneau sera libéré et cette action est définitive.
+              </p>
+            </>
+          ) : null
+        }
+        confirmLabel="Oui, annuler"
+        loading={annulationEnCours}
+        onConfirm={confirmerAnnulation}
+        onClose={() => setReservationAAnnuler(null)}
+      />
     </div>
   );
 }

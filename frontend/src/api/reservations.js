@@ -30,3 +30,9 @@ export async function fetchApercuTarif({ salle, debut, fin }, config = {}) {
   });
   return data;
 }
+
+/** Annule une réservation à venir appartenant à l'utilisateur connecté. */
+export async function annulerReservation(id) {
+  const { data } = await client.post(`/api/reservations/${id}/annuler/`);
+  return data;
+}
