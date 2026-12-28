@@ -175,7 +175,10 @@ class SalleViewSet(viewsets.ModelViewSet):
         "réservation active (`A_VENIR` ou `EN_COURS`) chevauchante. La date et "
         "les heures sont interprétées en heure d'Alger (`Africa/Algiers`, "
         "UTC+1 fixe) puis converties en UTC pour la comparaison avec les "
-        "réservations (ex. 10:00 Alger = 09:00 UTC)."
+        "réservations (ex. 10:00 Alger = 09:00 UTC). Les jours fériés "
+        "algériens (US-16, cf. `/api/salles/jours-feries/`) excluent "
+        "uniquement les salles `fermee_jours_feries=True` ; le format de la "
+        "réponse reste inchangé."
     ),
     parameters=[
         OpenApiParameter(

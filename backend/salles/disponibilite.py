@@ -19,6 +19,7 @@ from django.db.models import Exists, OuterRef, Q
 
 from reservations.models import Reservation
 
+from .jours_feries import obtenir_jour_ferie
 from .models import Salle
 
 try:
@@ -57,6 +58,8 @@ def rechercher_salles_disponibles(
 
     La requête conserve `select_related` / `prefetch_related` de l'US-07 et
     exclut les salles via un `EXISTS` corrélé (pas de doublon, pas de N+1).
+    Les jours fériés algériens (US-16) excluent en plus les salles
+    ``fermee_jours_feries=True``, sans requête SQL supplémentaire.
     """
     debut, fin = _plage_horaire(date, heure_debut, heure_fin)
 
@@ -66,8 +69,11 @@ def rechercher_salles_disponibles(
         .filter(est_active=True)
     )
 
-    # Hook US-16 : brancher ici est_ferie(date) pour exclure les salles
-    # `fermee_jours_feries=True` les jours fériés algériens.
+    # US-16 : un jour férié algérien, seules les salles explicitement ouvertes
+    # les jours fériés restent proposées. ``obtenir_jour_ferie`` ne lit pas la
+    # base (cache Django 24 h → Nager.Date → repli local) : aucun SQL en plus.
+    if obtenir_jour_ferie(date) is not None:
+        queryset = queryset.filter(fermee_jours_feries=False)
 
     queryset = queryset.filter(
         heure_ouverture__lte=heure_debut,

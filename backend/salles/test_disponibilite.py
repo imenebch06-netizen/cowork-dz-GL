@@ -1,18 +1,22 @@
-"""Tests de la recherche de disponibilité par date et plage horaire (US-08)."""
+"""Tests de la recherche de disponibilité par date et plage horaire (US-08 / US-16)."""
 
-from datetime import datetime, time, timedelta
+import io
+from datetime import date, datetime, time, timedelta
 from datetime import timezone as dt_timezone
 from decimal import Decimal
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from reservations.models import Reservation, StatutReservation
 
-from .disponibilite import ALGIERS_TZ, _plage_horaire
+from .disponibilite import ALGIERS_TZ, _plage_horaire, rechercher_salles_disponibles
+from .jours_feries import obtenir_jour_ferie
 from .models import Equipement, ImageSalle, Salle
 
 User = get_user_model()
@@ -34,6 +38,16 @@ class DisponibiliteApiTests(APITestCase):
     """Contrats de `GET /api/salles/disponibles/` en heure d'Alger (UTC+1)."""
 
     def setUp(self):
+        # Aucun appel réseau réel : Nager.Date est systématiquement mocké et le
+        # cache est isolé entre les tests (y compris pour assertNumQueries).
+        cache.clear()
+        patcher = patch(
+            "salles.jours_feries.recuperer_jours_feries_api", return_value=[]
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(cache.clear)
+
         self.gestionnaire = User.objects.create_user(
             email="gest-dispo@example.com",
             password="Password123!",
@@ -77,6 +91,7 @@ class DisponibiliteApiTests(APITestCase):
         ouverture=time(8, 0),
         fermeture=time(20, 0),
         est_active=True,
+        fermee_jours_feries=False,
     ):
         return Salle.objects.create(
             proprietaire=self.gestionnaire,
@@ -90,6 +105,7 @@ class DisponibiliteApiTests(APITestCase):
             heure_ouverture=ouverture,
             heure_fermeture=fermeture,
             est_active=est_active,
+            fermee_jours_feries=fermee_jours_feries,
         )
 
     def _reserver(self, salle, debut, fin, statut=StatutReservation.A_VENIR):
@@ -334,3 +350,139 @@ class DisponibiliteApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 4)
+
+
+class DisponibiliteJoursFeriesTests(APITestCase):
+    """US-16 : blocage des salles `fermee_jours_feries=True` les jours fériés."""
+
+    JOUR_FERIE_FIXE = date(2027, 7, 5)
+    JOUR_OUVRE = date(2027, 7, 6)
+    FETE_ESTIMEE = date(2027, 3, 10)
+
+    def setUp(self):
+        cache.clear()
+        patcher = patch(
+            "salles.jours_feries.recuperer_jours_feries_api", return_value=[]
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(cache.clear)
+
+        self.gestionnaire = User.objects.create_user(
+            email="gest-feries@example.com",
+            password="Password123!",
+            nom="Gest",
+            prenom="Feries",
+            role="GESTIONNAIRE",
+        )
+        self.salle_fermee = self._creer_salle(
+            "Salle Fermée les Fériés", fermee_jours_feries=True
+        )
+        self.salle_ouverte = self._creer_salle(
+            "Salle Ouverte les Fériés", fermee_jours_feries=False
+        )
+
+    def _creer_salle(self, nom, *, fermee_jours_feries):
+        return Salle.objects.create(
+            proprietaire=self.gestionnaire,
+            nom=nom,
+            capacite=8,
+            tarif_horaire=Decimal("1500.00"),
+            description="Espace de travail lumineux",
+            adresse="1 rue de la Paix",
+            ville="Alger",
+            wilaya="Alger",
+            heure_ouverture=time(8, 0),
+            heure_fermeture=time(20, 0),
+            fermee_jours_feries=fermee_jours_feries,
+        )
+
+    def _rechercher(self, jour):
+        return self.client.get(
+            URL_DISPONIBLES,
+            {
+                "date": jour.isoformat(),
+                "heure_debut": "10:00",
+                "heure_fin": "12:00",
+            },
+        )
+
+    def test_filtre_direct_exclut_uniquement_les_salles_fermees_les_jours_feries(self):
+        resultats_ferie = rechercher_salles_disponibles(
+            date=self.JOUR_FERIE_FIXE,
+            heure_debut=time(10, 0),
+            heure_fin=time(12, 0),
+        )
+        self.assertEqual(
+            [salle.nom for salle in resultats_ferie], ["Salle Ouverte les Fériés"]
+        )
+
+        resultats_ouvre = rechercher_salles_disponibles(
+            date=self.JOUR_OUVRE,
+            heure_debut=time(10, 0),
+            heure_fin=time(12, 0),
+        )
+        self.assertEqual(
+            {salle.nom for salle in resultats_ouvre},
+            {"Salle Fermée les Fériés", "Salle Ouverte les Fériés"},
+        )
+
+    def test_http_jour_ferie_fixe_vs_jour_ouvre(self):
+        ferie = self._rechercher(self.JOUR_FERIE_FIXE)
+        self.assertEqual(ferie.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [item["nom"] for item in ferie.data], ["Salle Ouverte les Fériés"]
+        )
+        self.assertFalse(ferie.data[0]["fermee_jours_feries"])
+
+        ouvre = self._rechercher(self.JOUR_OUVRE)
+        self.assertEqual(ouvre.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            {item["nom"] for item in ouvre.data},
+            {"Salle Fermée les Fériés", "Salle Ouverte les Fériés"},
+        )
+
+    def test_http_fete_religieuse_est_approximative_bloque_aussi(self):
+        self.assertTrue(obtenir_jour_ferie(self.FETE_ESTIMEE)["est_approximatif"])
+
+        response = self._rechercher(self.FETE_ESTIMEE)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [item["nom"] for item in response.data], ["Salle Ouverte les Fériés"]
+        )
+
+    def test_resilience_timeout_et_erreur_http_repli_local_sans_500(self):
+        erreurs = [
+            URLError("timed out"),
+            HTTPError(
+                "https://date.nager.at/api/v3/PublicHolidays/2027/DZ",
+                503,
+                "Service Unavailable",
+                {},
+                io.BytesIO(b""),
+            ),
+        ]
+        for erreur in erreurs:
+            with self.subTest(erreur=type(erreur).__name__):
+                cache.clear()
+                with patch(
+                    "salles.jours_feries.recuperer_jours_feries_api",
+                    side_effect=erreur,
+                ):
+                    response = self._rechercher(self.JOUR_FERIE_FIXE)
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(
+                    [item["nom"] for item in response.data],
+                    ["Salle Ouverte les Fériés"],
+                )
+
+    def test_filtre_jour_ferie_ajoute_zero_requete_sql(self):
+        # 1 requête Salle + 2 requêtes prefetch : le calendrier est hors base.
+        with self.assertNumQueries(3):
+            response = self._rechercher(self.JOUR_FERIE_FIXE)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [item["nom"] for item in response.data], ["Salle Ouverte les Fériés"]
+        )
