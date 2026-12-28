@@ -15,7 +15,6 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Sum
 from django.utils import timezone
 
-from accounts.models import RoleUtilisateur
 from salles.models import Salle
 
 from .jours_feries import est_ferie
@@ -211,35 +210,16 @@ def annuler_reservation(utilisateur, reservation: Reservation) -> Reservation:
     return reservation
 
 
-def _est_admin(utilisateur) -> bool:
-    """Indique si l'utilisateur bénéficie de la portée globale administrateur."""
-    return bool(
-        utilisateur.is_staff
-        or utilisateur.is_superuser
-        or utilisateur.role == RoleUtilisateur.ADMIN
-    )
-
-
-def _reservations_visibles(utilisateur):
-    """Retourne les réservations que l'utilisateur peut consulter."""
-    queryset = Reservation.objects.all()
-    if _est_admin(utilisateur):
-        return queryset
-    if utilisateur.est_gestionnaire():
-        return queryset.filter(salle__proprietaire=utilisateur)
-    return queryset.filter(etudiant=utilisateur)
-
-
 def tableau_de_bord_reservations(utilisateur) -> dict:
-    """Agrège les réservations visibles par un gestionnaire ou un administrateur."""
-    if not (_est_admin(utilisateur) or utilisateur.est_gestionnaire()):
+    """Agrège les réservations des salles appartenant au gestionnaire connecté."""
+    if not utilisateur.est_gestionnaire():
         raise ErreurReservation(
             "Le tableau de bord des réservations est réservé aux gestionnaires.",
             status=403,
         )
 
     synchroniser_statuts_reservations()
-    queryset = _reservations_visibles(utilisateur)
+    queryset = Reservation.objects.filter(salle__proprietaire=utilisateur)
     comptes = {
         ligne["statut"]: ligne["total"]
         for ligne in queryset.values("statut").annotate(total=Count("id"))

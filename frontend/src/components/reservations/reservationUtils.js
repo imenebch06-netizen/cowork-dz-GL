@@ -29,8 +29,13 @@ export function formatHeureReservation(value) {
 }
 
 export function formatMontant(value) {
-  if (value == null) return "—";
-  return `${Number(value).toLocaleString("fr-DZ")} DA`;
+  if (value == null || value === "") return "—";
+  const montant = Number(value);
+  if (!Number.isFinite(montant)) return "—";
+  return `${montant.toLocaleString("fr-DZ", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} DA`;
 }
 
 export function formatDuree(minutes) {

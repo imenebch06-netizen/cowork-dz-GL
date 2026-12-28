@@ -6,6 +6,7 @@ from decimal import Decimal
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, transaction
+from drf_spectacular.generators import SchemaGenerator
 from rest_framework.test import APIClient
 
 from accounts.models import RoleUtilisateur
@@ -788,36 +789,163 @@ def test_api_tableau_bord_gestionnaire_agrege_uniquement_ses_salles():
 
 
 @pytest.mark.django_db
-def test_api_tableau_bord_admin_agrege_toutes_les_salles():
-    admin = creer_utilisateur("admin.bord@example.com", RoleUtilisateur.ADMIN)
+def test_api_tableau_bord_refuse_admin_et_staff_non_gestionnaire():
     gestionnaire = creer_utilisateur(
         "gest.bord.admin@example.com", RoleUtilisateur.GESTIONNAIRE
     )
     etudiant = creer_utilisateur("etu.bord.admin@example.com")
-    salle = creer_salle(gestionnaire)
-    autre_salle = creer_salle(gestionnaire)
-    futur = datetime.now(timezone.utc) + timedelta(days=30)
-
     creer_reservation(
         etudiant,
-        salle,
-        debut=futur,
-        fin=futur + timedelta(hours=1),
+        creer_salle(gestionnaire),
+        debut=datetime.now(timezone.utc) + timedelta(days=30),
+        fin=datetime.now(timezone.utc) + timedelta(days=30, hours=1),
         tarif_final=Decimal("10.00"),
     )
-    creer_reservation(
-        etudiant,
-        autre_salle,
-        debut=futur + timedelta(hours=2),
-        fin=futur + timedelta(hours=3),
-        tarif_final=Decimal("25.00"),
-    )
+
+    admin = creer_utilisateur("admin.bord@example.com", RoleUtilisateur.ADMIN)
+    admin.is_staff = True
+    admin.is_superuser = True
+    admin.save(update_fields=["is_staff", "is_superuser"])
+
+    staff_simple = creer_utilisateur("staff.bord@example.com")
+    staff_simple.is_staff = True
+    staff_simple.save(update_fields=["is_staff"])
 
     client = APIClient()
-    client.force_authenticate(admin)
+    for compte in (admin, staff_simple):
+        client.force_authenticate(compte)
+        reponse = client.get("/api/reservations/tableau-de-bord/")
+        assert reponse.status_code == 403
+        assert (
+            reponse.json()["detail"]
+            == "Le tableau de bord des réservations est réservé aux gestionnaires."
+        )
+
+
+@pytest.mark.django_db
+def test_api_tableau_bord_gestionnaire_sans_reservation_renvoi_compteurs_vides():
+    gestionnaire = creer_utilisateur(
+        "gest.bord.vide@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    client = APIClient()
+    client.force_authenticate(gestionnaire)
+
     reponse = client.get("/api/reservations/tableau-de-bord/")
 
     assert reponse.status_code == 200
-    assert reponse.json()["total"] == 2
-    assert reponse.json()["a_venir"] == 2
-    assert reponse.json()["revenu_total"] == "35.00"
+    assert reponse.json() == {
+        "total": 0,
+        "a_venir": 0,
+        "en_cours": 0,
+        "terminees": 0,
+        "annulees": 0,
+        "revenu_total": "0.00",
+    }
+
+
+@pytest.mark.django_db
+def test_api_tableau_bord_synchronise_statuts_et_calcule_revenu():
+    gestionnaire = creer_utilisateur(
+        "gest.bord.sync@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    autre_gestionnaire = creer_utilisateur(
+        "gest.bord.sync.autre@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.bord.sync@example.com")
+    salle = creer_salle(gestionnaire)
+    autre_salle = creer_salle(autre_gestionnaire)
+    maintenant = datetime.now(timezone.utc)
+
+    passee_obsolete = creer_reservation(
+        etudiant,
+        salle,
+        debut=maintenant - timedelta(hours=5),
+        fin=maintenant - timedelta(hours=4),
+        statut=StatutReservation.A_VENIR,
+        tarif_final=Decimal("30.00"),
+    )
+    en_cours_obsolete = creer_reservation(
+        etudiant,
+        salle,
+        debut=maintenant - timedelta(minutes=30),
+        fin=maintenant + timedelta(minutes=30),
+        statut=StatutReservation.A_VENIR,
+        tarif_final=Decimal("20.00"),
+    )
+    creer_reservation(
+        etudiant,
+        salle,
+        debut=maintenant + timedelta(days=2),
+        fin=maintenant + timedelta(days=2, hours=1),
+        statut=StatutReservation.A_VENIR,
+        tarif_final=Decimal("15.50"),
+    )
+    creer_reservation(
+        etudiant,
+        salle,
+        debut=maintenant + timedelta(days=3),
+        fin=maintenant + timedelta(days=3, hours=1),
+        statut=StatutReservation.ANNULEE,
+        tarif_final=Decimal("99.00"),
+    )
+    # Annulée dans le passé : ne doit pas être synchronisée ni comptée en revenu.
+    creer_reservation(
+        etudiant,
+        salle,
+        debut=maintenant - timedelta(days=2, hours=3),
+        fin=maintenant - timedelta(days=2),
+        statut=StatutReservation.ANNULEE,
+        tarif_final=Decimal("80.00"),
+    )
+    # Salle d'un autre gestionnaire : ignorée même si son statut doit être synchronisé.
+    creer_reservation(
+        etudiant,
+        autre_salle,
+        debut=maintenant + timedelta(days=4),
+        fin=maintenant + timedelta(days=4, hours=1),
+        statut=StatutReservation.A_VENIR,
+        tarif_final=Decimal("500.00"),
+    )
+
+    client = APIClient()
+    client.force_authenticate(gestionnaire)
+    reponse = client.get("/api/reservations/tableau-de-bord/")
+
+    assert reponse.status_code == 200
+    assert reponse.json() == {
+        "total": 5,
+        "a_venir": 1,
+        "en_cours": 1,
+        "terminees": 1,
+        "annulees": 2,
+        "revenu_total": "65.50",
+    }
+
+    passee_obsolete.refresh_from_db()
+    en_cours_obsolete.refresh_from_db()
+    assert passee_obsolete.statut == StatutReservation.TERMINEE
+    assert en_cours_obsolete.statut == StatutReservation.EN_COURS
+
+
+def test_schema_openapi_tableau_bord_expose_un_modele_type():
+    schema = SchemaGenerator().get_schema(request=None, public=True)
+    operation = schema["paths"]["/api/reservations/tableau-de-bord/"]["get"]
+    contenu = operation["responses"]["200"]["content"]["application/json"]["schema"]
+
+    assert "$ref" in contenu
+    nom_modele = contenu["$ref"].rsplit("/", 1)[-1]
+    modele = schema["components"]["schemas"][nom_modele]
+
+    proprietes = modele["properties"]
+    assert set(proprietes) == {
+        "total",
+        "a_venir",
+        "en_cours",
+        "terminees",
+        "annulees",
+        "revenu_total",
+    }
+    for champ in ("total", "a_venir", "en_cours", "terminees", "annulees"):
+        assert proprietes[champ]["type"] == "integer"
+        assert proprietes[champ]["minimum"] == 0
+    assert "revenu_total" in modele["required"]
