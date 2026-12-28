@@ -12,8 +12,10 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from django.db.models import Count, Sum
 from django.utils import timezone
 
+from accounts.models import RoleUtilisateur
 from salles.models import Salle
 
 from .jours_feries import est_ferie
@@ -207,3 +209,50 @@ def annuler_reservation(utilisateur, reservation: Reservation) -> Reservation:
     reservation.statut = StatutReservation.ANNULEE
     reservation.save(update_fields=["statut", "modifie_le"])
     return reservation
+
+
+def _est_admin(utilisateur) -> bool:
+    """Indique si l'utilisateur bénéficie de la portée globale administrateur."""
+    return bool(
+        utilisateur.is_staff
+        or utilisateur.is_superuser
+        or utilisateur.role == RoleUtilisateur.ADMIN
+    )
+
+
+def _reservations_visibles(utilisateur):
+    """Retourne les réservations que l'utilisateur peut consulter."""
+    queryset = Reservation.objects.all()
+    if _est_admin(utilisateur):
+        return queryset
+    if utilisateur.est_gestionnaire():
+        return queryset.filter(salle__proprietaire=utilisateur)
+    return queryset.filter(etudiant=utilisateur)
+
+
+def tableau_de_bord_reservations(utilisateur) -> dict:
+    """Agrège les réservations visibles par un gestionnaire ou un administrateur."""
+    if not (_est_admin(utilisateur) or utilisateur.est_gestionnaire()):
+        raise ErreurReservation(
+            "Le tableau de bord des réservations est réservé aux gestionnaires.",
+            status=403,
+        )
+
+    synchroniser_statuts_reservations()
+    queryset = _reservations_visibles(utilisateur)
+    comptes = {
+        ligne["statut"]: ligne["total"]
+        for ligne in queryset.values("statut").annotate(total=Count("id"))
+    }
+    revenu = queryset.exclude(statut=StatutReservation.ANNULEE).aggregate(
+        total=Sum("tarif_final")
+    )["total"] or Decimal("0.00")
+
+    return {
+        "total": sum(comptes.values()),
+        "a_venir": comptes.get(StatutReservation.A_VENIR, 0),
+        "en_cours": comptes.get(StatutReservation.EN_COURS, 0),
+        "terminees": comptes.get(StatutReservation.TERMINEE, 0),
+        "annulees": comptes.get(StatutReservation.ANNULEE, 0),
+        "revenu_total": str(Decimal(revenu).quantize(Decimal("0.01"))),
+    }

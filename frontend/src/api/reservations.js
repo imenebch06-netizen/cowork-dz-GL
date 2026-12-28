@@ -7,8 +7,20 @@ export async function fetchMesReservations(params = {}) {
   return data;
 }
 
-export async function fetchReservations(params = {}) {
-  const { data } = await client.get("/api/reservations/", { params });
+export async function fetchReservations(params = {}, config = {}) {
+  const { data } = await client.get("/api/reservations/", {
+    params,
+    ...config,
+  });
+  return data;
+}
+
+/** Statistiques agrégées des réservations visibles par le gestionnaire. */
+export async function fetchTableauBordReservations(config = {}) {
+  const { data } = await client.get(
+    "/api/reservations/tableau-de-bord/",
+    config
+  );
   return data;
 }
 

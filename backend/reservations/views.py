@@ -25,6 +25,7 @@ from .services import (
     apercu_tarif,
     create_reservation,
     synchroniser_statuts_reservations,
+    tableau_de_bord_reservations,
 )
 
 
@@ -158,6 +159,29 @@ class ReservationViewSet(mixins.CreateModelMixin, ReadOnlyModelViewSet):
         if statut:
             queryset = queryset.filter(statut=statut)
         return Response(self.get_serializer(queryset, many=True).data)
+
+    @extend_schema(
+        tags=["Réservations"],
+        summary="Tableau de bord global des réservations",
+        description=(
+            "Statistiques agrégées des réservations visibles par le gestionnaire "
+            "(ses salles) ou l'administrateur (toutes les salles)."
+        ),
+        responses={
+            200: OpenApiResponse(description="Compteurs et revenu total."),
+            401: OpenApiResponse(description="Authentification requise."),
+            403: OpenApiResponse(
+                description="Réservé aux gestionnaires et administrateurs."
+            ),
+        },
+    )
+    @action(detail=False, methods=["get"], url_path="tableau-de-bord")
+    def tableau_de_bord(self, request):
+        try:
+            statistiques = tableau_de_bord_reservations(request.user)
+        except ErreurReservation as exc:
+            return Response({"detail": str(exc)}, status=exc.status)
+        return Response(statistiques)
 
     @extend_schema(
         tags=["Réservations"],

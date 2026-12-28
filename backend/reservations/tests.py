@@ -26,13 +26,14 @@ def creer_salle(proprietaire):
     )
 
 
-def creer_reservation(utilisateur, salle, *, debut, fin, statut=None):
+def creer_reservation(utilisateur, salle, *, debut, fin, statut=None, **extra):
     """Crée une réservation minimale pour les tests."""
     kwargs = {
         "etudiant": utilisateur,
         "salle": salle,
         "debut": debut,
         "fin": fin,
+        **extra,
     }
     if statut is not None:
         kwargs["statut"] = statut
@@ -382,6 +383,9 @@ def test_api_quota_deux_reservations_actives():
     )
     etudiant = creer_utilisateur("etu.quota@example.com")
     salle = creer_salle(gestionnaire)
+    # Le quota ne dépend pas du calendrier : on neutralise les jours fériés.
+    salle.fermee_jours_feries = False
+    salle.save(update_fields=["fermee_jours_feries"])
 
     client = APIClient()
     client.force_authenticate(etudiant)
@@ -693,3 +697,127 @@ def test_api_reservation_en_cours_devient_en_cours():
     assert data[0]["statut"] == StatutReservation.EN_COURS
     reservation.refresh_from_db()
     assert reservation.statut == StatutReservation.EN_COURS
+
+
+# Tableau de bord global des réservations (US-16)
+
+
+@pytest.mark.django_db
+def test_api_tableau_bord_exige_authentification_et_refuse_etudiant():
+    assert APIClient().get("/api/reservations/tableau-de-bord/").status_code == 401
+
+    etudiant = creer_utilisateur("etu.bord@example.com")
+    client = APIClient()
+    client.force_authenticate(etudiant)
+    reponse = client.get("/api/reservations/tableau-de-bord/")
+    assert reponse.status_code == 403
+    assert (
+        reponse.json()["detail"]
+        == "Le tableau de bord des réservations est réservé aux gestionnaires."
+    )
+
+
+@pytest.mark.django_db
+def test_api_tableau_bord_gestionnaire_agrege_uniquement_ses_salles():
+    gestionnaire = creer_utilisateur(
+        "gest.bord@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    autre_gestionnaire = creer_utilisateur(
+        "gest.bord.autre@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.bord.proprio@example.com")
+    salle = creer_salle(gestionnaire)
+    autre_salle = creer_salle(autre_gestionnaire)
+    futur = datetime.now(timezone.utc) + timedelta(days=30)
+
+    creer_reservation(
+        etudiant,
+        salle,
+        debut=futur,
+        fin=futur + timedelta(hours=1),
+        statut=StatutReservation.A_VENIR,
+        tarif_final=Decimal("20.00"),
+    )
+    creer_reservation(
+        etudiant,
+        salle,
+        debut=futur + timedelta(hours=2),
+        fin=futur + timedelta(hours=3),
+        statut=StatutReservation.EN_COURS,
+        tarif_final=Decimal("15.00"),
+    )
+    creer_reservation(
+        etudiant,
+        salle,
+        debut=futur + timedelta(hours=4),
+        fin=futur + timedelta(hours=5),
+        statut=StatutReservation.TERMINEE,
+        tarif_final=Decimal("12.50"),
+    )
+    creer_reservation(
+        etudiant,
+        salle,
+        debut=futur + timedelta(hours=6),
+        fin=futur + timedelta(hours=7),
+        statut=StatutReservation.ANNULEE,
+        tarif_final=Decimal("99.00"),
+    )
+    # Réservation d'une autre salle : ne doit pas apparaître dans les statistiques.
+    creer_reservation(
+        etudiant,
+        autre_salle,
+        debut=futur + timedelta(hours=8),
+        fin=futur + timedelta(hours=9),
+        statut=StatutReservation.A_VENIR,
+        tarif_final=Decimal("50.00"),
+    )
+
+    client = APIClient()
+    client.force_authenticate(gestionnaire)
+    reponse = client.get("/api/reservations/tableau-de-bord/")
+
+    assert reponse.status_code == 200
+    assert reponse.json() == {
+        "total": 4,
+        "a_venir": 1,
+        "en_cours": 1,
+        "terminees": 1,
+        "annulees": 1,
+        "revenu_total": "47.50",
+    }
+
+
+@pytest.mark.django_db
+def test_api_tableau_bord_admin_agrege_toutes_les_salles():
+    admin = creer_utilisateur("admin.bord@example.com", RoleUtilisateur.ADMIN)
+    gestionnaire = creer_utilisateur(
+        "gest.bord.admin@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.bord.admin@example.com")
+    salle = creer_salle(gestionnaire)
+    autre_salle = creer_salle(gestionnaire)
+    futur = datetime.now(timezone.utc) + timedelta(days=30)
+
+    creer_reservation(
+        etudiant,
+        salle,
+        debut=futur,
+        fin=futur + timedelta(hours=1),
+        tarif_final=Decimal("10.00"),
+    )
+    creer_reservation(
+        etudiant,
+        autre_salle,
+        debut=futur + timedelta(hours=2),
+        fin=futur + timedelta(hours=3),
+        tarif_final=Decimal("25.00"),
+    )
+
+    client = APIClient()
+    client.force_authenticate(admin)
+    reponse = client.get("/api/reservations/tableau-de-bord/")
+
+    assert reponse.status_code == 200
+    assert reponse.json()["total"] == 2
+    assert reponse.json()["a_venir"] == 2
+    assert reponse.json()["revenu_total"] == "35.00"
