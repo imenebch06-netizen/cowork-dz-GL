@@ -289,6 +289,9 @@ def test_api_creation_reservation_calcule_le_tarif():
     )
     etudiant = creer_utilisateur("etu.creer@example.com")
     salle = creer_salle(gestionnaire)
+    # Le tarif ne dépend pas du calendrier : on neutralise les jours fériés.
+    salle.fermee_jours_feries = False
+    salle.save(update_fields=["fermee_jours_feries"])
     debut, fin = creneau_futur()
 
     client = APIClient()
@@ -317,6 +320,9 @@ def test_api_creation_reduction_heures_creuses_et_email_universitaire():
     etudiant = creer_utilisateur("etu.reduction@example.com")
     universitaire = creer_utilisateur("etu.reduction@univ-alger.dz")
     salle = creer_salle(gestionnaire)
+    # La réduction ne dépend pas du calendrier : on neutralise les jours fériés.
+    salle.fermee_jours_feries = False
+    salle.save(update_fields=["fermee_jours_feries"])
     debut, fin = creneau_futur(heure=9, duree_heures=2)
 
     client = APIClient()
@@ -348,6 +354,9 @@ def test_api_chevauchement_renvoie_409_propre():
     etudiant = creer_utilisateur("etu.conflit@example.com")
     autre = creer_utilisateur("etu.conflit2@example.com")
     salle = creer_salle(gestionnaire)
+    # Le chevauchement ne dépend pas du calendrier : on neutralise les jours fériés.
+    salle.fermee_jours_feries = False
+    salle.save(update_fields=["fermee_jours_feries"])
     debut, fin = creneau_futur()
 
     client = APIClient()
@@ -505,6 +514,9 @@ def test_api_apercu_tarif_sans_ecriture():
     )
     etudiant = creer_utilisateur("etu.apercu@example.com")
     salle = creer_salle(gestionnaire)
+    # L'aperçu tarifaire ne dépend pas du calendrier : on neutralise les jours fériés.
+    salle.fermee_jours_feries = False
+    salle.save(update_fields=["fermee_jours_feries"])
     debut, fin = creneau_futur(heure=9, duree_heures=2)
     params = payload_creation(salle, debut, fin)
 
