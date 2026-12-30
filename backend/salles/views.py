@@ -3,6 +3,7 @@
 from django.db import IntegrityError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -18,6 +19,7 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from .disponibilite import rechercher_salles_disponibles
+from .jours_feries import ALGIERS_TZ, lister_jours_feries
 from .models import Equipement, ImageSalle, Salle
 from .permissions import (
     IsGestionnaire,
@@ -30,6 +32,8 @@ from .serializers import (
     EquipementSerializer,
     ImageSalleSerializer,
     ImageSalleUploadSerializer,
+    JourFerieSerializer,
+    JoursFeriesQuerySerializer,
     SalleSerializer,
 )
 from .services import ImageUploadError, upload_image_salle
@@ -171,7 +175,10 @@ class SalleViewSet(viewsets.ModelViewSet):
         "réservation active (`A_VENIR` ou `EN_COURS`) chevauchante. La date et "
         "les heures sont interprétées en heure d'Alger (`Africa/Algiers`, "
         "UTC+1 fixe) puis converties en UTC pour la comparaison avec les "
-        "réservations (ex. 10:00 Alger = 09:00 UTC)."
+        "réservations (ex. 10:00 Alger = 09:00 UTC). Les jours fériés "
+        "algériens (US-16, cf. `/api/salles/jours-feries/`) excluent "
+        "uniquement les salles `fermee_jours_feries=True` ; le format de la "
+        "réponse reste inchangé."
     ),
     parameters=[
         OpenApiParameter(
@@ -265,6 +272,52 @@ class SallesDisponiblesView(generics.ListAPIView):
                 },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+
+
+@extend_schema(
+    tags=["Salles"],
+    summary="Lister les jours fériés algériens d'une année",
+    description=(
+        "Consulte le calendrier des jours fériés algériens pour l'année "
+        "demandée (par défaut l'année courante en heure d'Alger). Les dates "
+        "proviennent du cache Django (TTL 24 h), de l'API Nager.Date ou, en "
+        "cas d'indisponibilité, du fichier `jours_feries_dz.json`. Les fêtes "
+        "religieuses marquées `est_approximatif=true` sont des estimations à "
+        "confirmer par décret officiel."
+    ),
+    parameters=[
+        OpenApiParameter(
+            "annee",
+            OpenApiTypes.INT,
+            OpenApiParameter.QUERY,
+            required=False,
+            description=(
+                "Année calendaire (1900-2100 ; défaut : année courante à Alger)."
+            ),
+        ),
+    ],
+    responses={
+        200: JourFerieSerializer(many=True),
+        400: OpenApiResponse(description="Année invalide."),
+    },
+)
+class JoursFeriesView(generics.ListAPIView):
+    """Expose en lecture seule le calendrier des jours fériés algériens."""
+
+    serializer_class = JourFerieSerializer
+    permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        return []
+
+    def list(self, request, *args, **kwargs):
+        validateur = JoursFeriesQuerySerializer(data=request.query_params)
+        validateur.is_valid(raise_exception=True)
+        annee = validateur.validated_data.get(
+            "annee", timezone.now().astimezone(ALGIERS_TZ).year
+        )
+        entrees = lister_jours_feries(annee)
+        return Response(self.get_serializer(entrees, many=True).data)
 
 
 @extend_schema_view(

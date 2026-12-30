@@ -1,0 +1,146 @@
+{
+  "pays": "DZ",
+  "note": "Calendrier local de repli pour l'Algérie. Les dates fixes sont légales ; les dates religieuses (est_approximatif=true) sont des estimations à confirmer chaque année par décret du Ministère des Affaires religieuses et des Wakfs. Source de référence : timeanddate.com/holidays/algeria.",
+  "jours_feries": [
+    {
+      "date": "2026-01-01",
+      "libelle": "Nouvel An",
+      "est_approximatif": false
+    },
+    {
+      "date": "2026-01-12",
+      "libelle": "Yennayer (Nouvel An amazigh)",
+      "est_approximatif": false
+    },
+    {
+      "date": "2026-03-20",
+      "libelle": "Aïd el-Fitr (Fin du Ramadan)",
+      "est_approximatif": true
+    },
+    {
+      "date": "2026-03-21",
+      "libelle": "Aïd el-Fitr (Fin du Ramadan) - 2e jour",
+      "est_approximatif": true
+    },
+    {
+      "date": "2026-03-22",
+      "libelle": "Aïd el-Fitr (Fin du Ramadan) - 3e jour",
+      "est_approximatif": true
+    },
+    {
+      "date": "2026-05-01",
+      "libelle": "Fête du Travail",
+      "est_approximatif": false
+    },
+    {
+      "date": "2026-05-27",
+      "libelle": "Aïd el-Adha (Fête du Sacrifice)",
+      "est_approximatif": true
+    },
+    {
+      "date": "2026-05-28",
+      "libelle": "Aïd el-Adha (Fête du Sacrifice) - 2e jour",
+      "est_approximatif": true
+    },
+    {
+      "date": "2026-05-29",
+      "libelle": "Aïd el-Adha (Fête du Sacrifice) - 3e jour",
+      "est_approximatif": true
+    },
+    {
+      "date": "2026-06-16",
+      "libelle": "1er Muharram (Nouvel An hégirien)",
+      "est_approximatif": true
+    },
+    {
+      "date": "2026-06-25",
+      "libelle": "Achoura",
+      "est_approximatif": true
+    },
+    {
+      "date": "2026-07-05",
+      "libelle": "Fête de l'Indépendance",
+      "est_approximatif": false
+    },
+    {
+      "date": "2026-08-25",
+      "libelle": "Mawlid (Naissance du Prophète)",
+      "est_approximatif": true
+    },
+    {
+      "date": "2026-11-01",
+      "libelle": "Fête de la Révolution",
+      "est_approximatif": false
+    },
+    {
+      "date": "2027-01-01",
+      "libelle": "Nouvel An",
+      "est_approximatif": false
+    },
+    {
+      "date": "2027-01-12",
+      "libelle": "Yennayer (Nouvel An amazigh)",
+      "est_approximatif": false
+    },
+    {
+      "date": "2027-03-10",
+      "libelle": "Aïd el-Fitr (Fin du Ramadan)",
+      "est_approximatif": true
+    },
+    {
+      "date": "2027-03-11",
+      "libelle": "Aïd el-Fitr (Fin du Ramadan) - 2e jour",
+      "est_approximatif": true
+    },
+    {
+      "date": "2027-03-12",
+      "libelle": "Aïd el-Fitr (Fin du Ramadan) - 3e jour",
+      "est_approximatif": true
+    },
+    {
+      "date": "2027-05-01",
+      "libelle": "Fête du Travail",
+      "est_approximatif": false
+    },
+    {
+      "date": "2027-05-17",
+      "libelle": "Aïd el-Adha (Fête du Sacrifice)",
+      "est_approximatif": true
+    },
+    {
+      "date": "2027-05-18",
+      "libelle": "Aïd el-Adha (Fête du Sacrifice) - 2e jour",
+      "est_approximatif": true
+    },
+    {
+      "date": "2027-05-19",
+      "libelle": "Aïd el-Adha (Fête du Sacrifice) - 3e jour",
+      "est_approximatif": true
+    },
+    {
+      "date": "2027-06-06",
+      "libelle": "1er Muharram (Nouvel An hégirien)",
+      "est_approximatif": true
+    },
+    {
+      "date": "2027-06-15",
+      "libelle": "Achoura",
+      "est_approximatif": true
+    },
+    {
+      "date": "2027-07-05",
+      "libelle": "Fête de l'Indépendance",
+      "est_approximatif": false
+    },
+    {
+      "date": "2027-08-15",
+      "libelle": "Mawlid (Naissance du Prophète)",
+      "est_approximatif": true
+    },
+    {
+      "date": "2027-11-01",
+      "libelle": "Fête de la Révolution",
+      "est_approximatif": false
+    }
+  ]
+}

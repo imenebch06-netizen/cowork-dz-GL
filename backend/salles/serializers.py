@@ -7,7 +7,7 @@ from rest_framework import serializers
 from rest_framework.settings import api_settings
 
 from .disponibilite import ALGIERS_TZ
-from .models import Equipement, ImageSalle, Salle
+from .models import Equipement, ImageSalle, JourFerie, Salle
 
 
 class EquipementSerializer(serializers.ModelSerializer):
@@ -17,6 +17,30 @@ class EquipementSerializer(serializers.ModelSerializer):
         model = Equipement
         fields = ("id", "nom", "categorie")
         read_only_fields = ("id",)
+
+
+class JourFerieSerializer(serializers.ModelSerializer):
+    """Sérialise un jour férié algérien en lecture seule."""
+
+    class Meta:
+        model = JourFerie
+        fields = ("date_ferie", "libelle", "source", "est_approximatif")
+        read_only_fields = fields
+
+
+class JoursFeriesQuerySerializer(serializers.Serializer):
+    """Validation du paramètre ``annee`` de ``GET /api/salles/jours-feries/``."""
+
+    annee = serializers.IntegerField(
+        required=False,
+        min_value=1900,
+        max_value=2100,
+        error_messages={
+            "invalid": "L'année doit être un entier compris entre 1900 et 2100.",
+            "min_value": "L'année doit être comprise entre 1900 et 2100.",
+            "max_value": "L'année doit être comprise entre 1900 et 2100.",
+        },
+    )
 
 
 class ImageSalleSerializer(serializers.ModelSerializer):

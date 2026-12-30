@@ -19,6 +19,19 @@ export async function searchSallesDisponibles(params, { signal } = {}) {
   return extractSalles(data);
 }
 
+/**
+ * Calendrier des jours fériés algériens d'une année, fourni par le backend
+ * (cache → Nager.Date → repli local) : aucune logique de calendrier côté front.
+ * Chaque entrée contient `date_ferie`, `libelle`, `source`, `est_approximatif`.
+ */
+export async function getJoursFeries(annee, { signal } = {}) {
+  const { data } = await client.get("/api/salles/jours-feries/", {
+    params: { annee },
+    signal,
+  });
+  return extractSalles(data);
+}
+
 /** Message utilisateur en français pour les erreurs de recherche (400/5xx/réseau). */
 export function getDisponibiliteErrorMessage(error) {
   const status = error?.response?.status;

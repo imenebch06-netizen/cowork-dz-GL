@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   getDisponibiliteErrorMessage,
+  getJoursFeries,
   searchSallesDisponibles,
 } from "../../api/sallesDisponibilite";
 import SalleCard from "../../components/salles/SalleCard";
@@ -111,10 +112,17 @@ export default function RechercheDisponibilitePage() {
   const aRecherche = Boolean(
     parametresURL.date && parametresURL.heure_debut && parametresURL.heure_fin
   );
+  const anneeRecherchee = /^\d{4}/.test(parametresURL.date)
+    ? parametresURL.date.slice(0, 4)
+    : "";
 
   const [form, setForm] = useState(() => ({ ...parametresURL }));
   const [fieldErrors, setFieldErrors] = useState({});
   const [salles, setSalles] = useState([]);
+  const [calendrierFeries, setCalendrierFeries] = useState({
+    annee: "",
+    entrees: [],
+  });
   const [loading, setLoading] = useState(() => aRecherche);
   const [longLoading, setLongLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -144,6 +152,35 @@ export default function RechercheDisponibilitePage() {
       controller.abort();
     };
   }, [aRecherche, cleRecherche, retryKey]);
+
+  // Récupère le calendrier férié auprès du backend ; un échec reste sans effet
+  // sur la recherche de salles (information complémentaire uniquement).
+  useEffect(() => {
+    if (!aRecherche || !anneeRecherchee) return undefined;
+    const controller = new AbortController();
+    let active = true;
+
+    getJoursFeries(anneeRecherchee, { signal: controller.signal })
+      .then((entrees) => {
+        if (active) setCalendrierFeries({ annee: anneeRecherchee, entrees });
+      })
+      .catch(() => {
+        if (active)
+          setCalendrierFeries({ annee: anneeRecherchee, entrees: [] });
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [aRecherche, anneeRecherchee]);
+
+  const jourFerie =
+    aRecherche && calendrierFeries.annee === anneeRecherchee
+      ? (calendrierFeries.entrees.find(
+          (entree) => entree.date_ferie === parametresURL.date
+        ) ?? null)
+      : null;
 
   // Message patient au-delà de 5 s, sans transformer un démarrage lent en erreur.
   useEffect(() => {
@@ -298,6 +335,19 @@ export default function RechercheDisponibilitePage() {
         </form>
       </Card>
 
+      {jourFerie && (
+        <Alert
+          variant="warning"
+          title={`Jour férié : ${jourFerie.libelle}`}
+          className="mb-6"
+        >
+          Les salles fermées les jours fériés sont exclues de cette recherche.{" "}
+          {jourFerie.est_approximatif && (
+            <>Date estimative à confirmer par décret officiel.</>
+          )}
+        </Alert>
+      )}
+
       {loading ? (
         <div className="space-y-4">
           {longLoading && (
@@ -333,12 +383,14 @@ export default function RechercheDisponibilitePage() {
             <CalendarClock size={20} aria-hidden="true" />
           </span>
           <h2 className="mt-4 font-display text-base font-semibold text-ink">
-            Aucune salle libre sur ce créneau
+            {jourFerie
+              ? "Aucune salle ouverte ce jour férié"
+              : "Aucune salle libre sur ce créneau"}
           </h2>
           <p className="mt-1.5 max-w-md text-sm leading-relaxed text-muted">
-            Toutes les salles correspondant à vos critères sont occupées ou
-            fermées sur cette plage horaire. Essayez un autre créneau ou
-            élargissez vos filtres.
+            {jourFerie
+              ? "Les salles fermées les jours fériés ne sont pas proposées ce jour-là. Essayez une autre date ou élargissez vos filtres."
+              : "Toutes les salles correspondant à vos critères sont occupées ou fermées sur cette plage horaire. Essayez un autre créneau ou élargissez vos filtres."}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Button type="button" variant="secondary" onClick={handleReset}>

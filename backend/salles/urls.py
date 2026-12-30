@@ -8,6 +8,7 @@ from .views import (
     ImageSalleDetailView,
     ImageSalleListCreateView,
     ImageSalleUploadView,
+    JoursFeriesView,
     SallesDisponiblesView,
     SalleViewSet,
 )
@@ -22,6 +23,11 @@ urlpatterns = [
         "salles/disponibles/",
         SallesDisponiblesView.as_view(),
         name="salles-disponibles",
+    ),
+    path(
+        "salles/jours-feries/",
+        JoursFeriesView.as_view(),
+        name="salles-jours-feries",
     ),
     *router.urls,
     path(

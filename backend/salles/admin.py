@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from .models import Equipement, Salle
+from .models import Equipement, JourFerie, Salle
 
 
 @admin.register(Equipement)
@@ -32,3 +32,18 @@ class SalleAdmin(admin.ModelAdmin):
         "equipements__nom",
     )
     filter_horizontal = ("equipements",)
+
+
+@admin.register(JourFerie)
+class JourFerieAdmin(admin.ModelAdmin):
+    list_display = (
+        "date_ferie",
+        "libelle",
+        "source",
+        "est_approximatif",
+        "importe_le",
+    )
+    list_filter = ("source", "est_approximatif")
+    search_fields = ("libelle",)
+    date_hierarchy = "date_ferie"
+    ordering = ("date_ferie",)
