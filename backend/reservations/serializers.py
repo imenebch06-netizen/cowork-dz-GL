@@ -71,3 +71,27 @@ class ReservationCreateSerializer(serializers.Serializer):
 
 class ApercuTarifSerializer(ReservationCreateSerializer):
     """Paramètres de l'aperçu tarifaire : mêmes champs que la création."""
+
+
+class TableauDeBordReservationsSerializer(serializers.Serializer):
+    """Indicateurs agrégés du tableau de bord des réservations gestionnaire."""
+
+    total = serializers.IntegerField(
+        min_value=0,
+        help_text="Nombre total de réservations des salles du gestionnaire.",
+    )
+    a_venir = serializers.IntegerField(
+        min_value=0, help_text="Réservations dont le créneau est à venir."
+    )
+    en_cours = serializers.IntegerField(
+        min_value=0, help_text="Réservations dont le créneau est en cours."
+    )
+    terminees = serializers.IntegerField(
+        min_value=0, help_text="Réservations terminées."
+    )
+    annulees = serializers.IntegerField(min_value=0, help_text="Réservations annulées.")
+    revenu_total = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        help_text="Somme des tarifs finaux hors réservations annulées, en DA.",
+    )

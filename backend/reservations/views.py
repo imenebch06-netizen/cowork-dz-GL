@@ -17,6 +17,7 @@ from .serializers import (
     ApercuTarifSerializer,
     ReservationCreateSerializer,
     ReservationSerializer,
+    TableauDeBordReservationsSerializer,
 )
 from .services import (
     ConflitReservation,
@@ -164,15 +165,14 @@ class ReservationViewSet(mixins.CreateModelMixin, ReadOnlyModelViewSet):
         tags=["Réservations"],
         summary="Tableau de bord global des réservations",
         description=(
-            "Statistiques agrégées des réservations visibles par le gestionnaire "
-            "(ses salles) ou l'administrateur (toutes les salles)."
+            "Statistiques agrégées des réservations des salles appartenant au "
+            "gestionnaire connecté. Les administrateurs disposent du tableau de "
+            "bord plateforme (/api/administration/statistiques/)."
         ),
         responses={
-            200: OpenApiResponse(description="Compteurs et revenu total."),
+            200: TableauDeBordReservationsSerializer,
             401: OpenApiResponse(description="Authentification requise."),
-            403: OpenApiResponse(
-                description="Réservé aux gestionnaires et administrateurs."
-            ),
+            403: OpenApiResponse(description="Réservé au rôle gestionnaire."),
         },
     )
     @action(detail=False, methods=["get"], url_path="tableau-de-bord")
@@ -181,7 +181,8 @@ class ReservationViewSet(mixins.CreateModelMixin, ReadOnlyModelViewSet):
             statistiques = tableau_de_bord_reservations(request.user)
         except ErreurReservation as exc:
             return Response({"detail": str(exc)}, status=exc.status)
-        return Response(statistiques)
+        serializer = TableauDeBordReservationsSerializer(statistiques)
+        return Response(serializer.data)
 
     @extend_schema(
         tags=["Réservations"],
