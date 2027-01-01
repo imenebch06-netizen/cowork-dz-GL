@@ -13,9 +13,14 @@ OFF_PEAK_END = time(11, 0)
 # Réduction de 30 % (heures creuses ou email universitaire).
 DISCOUNT_RATE = Decimal("0.30")
 
-# Majoration week-end / jour férié. La valeur métier exacte sera confirmée ;
-# le multiplicateur est paramétrable pour éviter de coder une règle devinée.
+# Majoration week-end / jour férié dans la fonction pure : 1.00 par défaut,
+# le service appelant choisit le taux métier applicable au créneau.
 DEFAULT_WEEKEND_HOLIDAY_MULTIPLIER = Decimal("1.00")
+
+# Taux métier : +20 % le week-end algérien (vendredi-samedi), +30 % un jour férié.
+# Un seul taux est appliqué (le férié prime) : jamais de double majoration.
+WEEKEND_MULTIPLIER = Decimal("1.20")
+HOLIDAY_MULTIPLIER = Decimal("1.30")
 
 MONEY_QUANTUM = Decimal("0.01")
 HOUR = Decimal("60")
@@ -25,6 +30,8 @@ __all__ = [
     "OFF_PEAK_END",
     "DISCOUNT_RATE",
     "DEFAULT_WEEKEND_HOLIDAY_MULTIPLIER",
+    "WEEKEND_MULTIPLIER",
+    "HOLIDAY_MULTIPLIER",
     "PriceBreakdown",
     "calculate_reservation_price",
 ]
@@ -106,7 +113,10 @@ def calculate_reservation_price(
     - la réduction "heures creuses" est calculée au prorata des minutes
       effectivement situées dans la fenêtre 08:00-11:00 ;
     - un majorant week-end/jour férié peut être appliqué via
-      ``weekend_holiday_multiplier`` (par défaut 1.00, à confirmer métier).
+      ``weekend_holiday_multiplier`` (1.00 par défaut) ; ``WEEKEND_MULTIPLIER``
+      et ``HOLIDAY_MULTIPLIER`` portent les taux métier (+20 % / +30 %) et
+      ``weekend_or_holiday_applied`` signale que le créneau est un week-end
+      ou un jour férié, indépendamment de la valeur du multiplicateur.
 
     Le résultat est arrondi au centime (ROUND_HALF_UP).
     """
@@ -151,7 +161,5 @@ def calculate_reservation_price(
         discount_amount=discount_amount,
         total_amount=total_amount,
         discount_applied=discount_amount > Decimal("0.00"),
-        weekend_or_holiday_applied=(
-            is_weekend_or_holiday and multiplier != Decimal("1.00")
-        ),
+        weekend_or_holiday_applied=is_weekend_or_holiday,
     )
