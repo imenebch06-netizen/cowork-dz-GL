@@ -21,6 +21,7 @@ import Alert from "../../components/ui/Alert";
 import Badge from "../../components/ui/Badge";
 import Button, { ButtonLink } from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
+import ErrorBanner from "../../components/ui/ErrorBanner";
 import Input from "../../components/ui/Input";
 import PageHeader from "../../components/ui/PageHeader";
 import Select from "../../components/ui/Select";
@@ -98,7 +99,7 @@ export default function UtilisateursAdminPage() {
           setLoadError(null);
         }
       } catch (error) {
-        if (!cancelled) setLoadError(getApiErrorMessage(error));
+        if (!cancelled) setLoadError(error);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -404,16 +405,7 @@ export default function UtilisateursAdminPage() {
       {loading && <Spinner label="Chargement des utilisateurs…" />}
 
       {!loading && loadError && (
-        <Alert variant="error" title="Impossible de charger les utilisateurs">
-          {loadError}
-          <button
-            type="button"
-            onClick={recharger}
-            className="mt-2 block font-semibold underline underline-offset-4"
-          >
-            Réessayer
-          </button>
-        </Alert>
+        <ErrorBanner error={loadError} onRetry={recharger} />
       )}
 
       {!loading && !loadError && utilisateurs.length === 0 && (

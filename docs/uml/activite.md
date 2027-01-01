@@ -31,7 +31,7 @@ flowchart TD
 
     subgraph TARIF["Tarif dynamique (pricing.py — fonction pure, sans base de données)"]
         I -- "Oui" --> J1["durée = (fin - début) en minutes"]
-        J1 --> J2["base = durée / 60 × tarif_horaire × multiplicateur week-end/férié"]
+        J1 --> J2["base = durée / 60 × tarif_horaire"]
         J2 --> J3["minutes heures creuses = intersection avec [08:00, 11:00["]
         J3 --> J4["réduction heures creuses = 30 % au prorata de ces minutes"]
         J1 --> J5["réduction email universitaire = 30 % de la base"]
@@ -117,12 +117,16 @@ est toujours calculé côté serveur, jamais fait confiance au client.
 | `start`, `end` | créneau normalisé en heure d'Algérie (UTC+1) | durée et intersection heures creuses |
 | `hourly_rate` | `salle.tarif_horaire` | tarif horaire de la salle |
 | `has_university_email` | `utilisateur.est_email_universitaire()` | éligibilité à la réduction étudiante |
-| `is_weekend_or_holiday` | `debut.weekday() >= 5` | majoration week-end / férié |
-| `weekend_holiday_multiplier` | `DEFAULT_WEEKEND_HOLIDAY_MULTIPLIER = 1.00` | paramétrable, valeur métier à confirmer |
+
+Aucune majoration week-end/férié n'est appliquée : le multiplicateur paramétrable
+de `calculate_reservation_price()` reste à `1.00` (valeur métier à confirmer) et
+n'est pas transmis par `services.py`. Un jour férié est bloqué en amont
+(`400`) lorsque `salle.fermee_jours_feries` est actif, conformément à DOC-03 et
+DOC-04.
 
 Règles :
 
-- `base = (durée_minutes / 60) × tarif_horaire × multiplicateur`, arrondie au centime ;
+- `base = (durée_minutes / 60) × tarif_horaire`, arrondie au centime ;
 - fenêtre **heures creuses** `[08:00, 11:00[` : réduction de **30 %** au prorata
   des minutes effectivement dans la fenêtre ;
 - **email universitaire** : réduction de **30 %** sur toute la durée ;

@@ -14,13 +14,24 @@ const NETWORK_MESSAGE =
 /**
  * Classe une erreur Axios pour que les pages choisissent le bon rendu :
  * "validation" (400) · "unauthorized" (401) · "forbidden" (403) ·
- * "not-found" (404) · "conflict" (409) · "cold-start" (timeout/503) ·
- * "network" · "server" · "unknown".
+ * "not-found" (404) · "conflict" (409) · "cold-start" (timeout/503/504) ·
+ * "network" · "server" · "canceled" · "unknown".
  */
 export function getErrorKind(error) {
   const status = error?.response?.status;
+  const code = error?.code;
 
-  if (error?.code === "ECONNABORTED" || status === 503) return "cold-start";
+  if (code === "ERR_CANCELED" || error?.name === "CanceledError") {
+    return "canceled";
+  }
+  if (
+    code === "ECONNABORTED" ||
+    code === "ETIMEDOUT" ||
+    status === 503 ||
+    status === 504
+  ) {
+    return "cold-start";
+  }
   if (!error?.response) return "network";
   if (status === 400) return "validation";
   if (status === 401) return "unauthorized";
@@ -40,6 +51,9 @@ export function getApiErrorMessage(
 ) {
   const kind = getErrorKind(error);
 
+  if (kind === "canceled") {
+    return "Requête annulée.";
+  }
   if (kind === "cold-start") {
     return "L'API met trop de temps à répondre (démarrage à froid possible).";
   }
@@ -47,7 +61,7 @@ export function getApiErrorMessage(
     return NETWORK_MESSAGE;
   }
 
-  const data = error.response.data;
+  const data = error?.response?.data;
 
   if (kind === "validation" && data && typeof data === "object") {
     const messages = Object.values(data)
@@ -62,7 +76,7 @@ export function getApiErrorMessage(
     return data.detail;
   }
 
-  return STATUS_MESSAGES[error.response.status] ?? fallback;
+  return STATUS_MESSAGES[error?.response?.status] ?? fallback;
 }
 
 /**
