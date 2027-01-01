@@ -1,5 +1,8 @@
 """Tests de la commande de seed de démonstration (US-18)."""
 
+from datetime import date, datetime
+from datetime import timezone as dt_timezone
+from decimal import Decimal
 from io import StringIO
 
 import pytest
@@ -55,6 +58,45 @@ def test_commande_seed_cree_les_donnees_de_demonstration():
     ).get()
     assert reservation_universitaire.tarif_final is not None
     assert reservation_universitaire.montant_reduction > 0
+
+
+@pytest.mark.django_db
+def test_commande_seed_applique_les_majorations_tarifaires(monkeypatch):
+    """Le seed applique les règles tarifaires unifiées (week-end et férié)."""
+    maintenant = datetime(2027, 1, 4, 12, 0, tzinfo=dt_timezone.utc)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: maintenant)
+    monkeypatch.setattr(
+        "reservations.services.est_ferie",
+        lambda valeur: valeur.date() == date(2027, 1, 1),
+    )
+
+    call_command("seed", stdout=StringIO())
+
+    # Vendredi 1er janvier 2027 : férié + week-end, le férié prime (+30 %).
+    reservation_ferie = Reservation.objects.get(
+        etudiant__email="etudiant@univ-bejaia.dz",
+        statut=StatutReservation.TERMINEE,
+    )
+    assert reservation_ferie.tarif_ferie_applique is True
+    assert reservation_ferie.tarif_base == Decimal("650.00")
+    assert reservation_ferie.montant_reduction == Decimal("195.00")
+    assert reservation_ferie.tarif_final == Decimal("455.00")
+
+    # Samedi 2 janvier 2027 : week-end algérien (+20 %).
+    reservation_weekend = Reservation.objects.get(salle__nom="Box Révision Zellige")
+    assert reservation_weekend.tarif_ferie_applique is True
+    assert reservation_weekend.tarif_base == Decimal("288.00")
+    assert reservation_weekend.montant_reduction == Decimal("43.20")
+    assert reservation_weekend.tarif_final == Decimal("244.80")
+
+    # Mercredi 30 décembre 2026 : jour ouvré, aucune majoration.
+    reservation_normale = Reservation.objects.get(
+        etudiant__email="client@example.com",
+        salle__nom="Salle de réunion Atlas",
+        statut=StatutReservation.TERMINEE,
+    )
+    assert reservation_normale.tarif_ferie_applique is False
+    assert reservation_normale.tarif_final == Decimal("900.00")
 
 
 @pytest.mark.django_db
