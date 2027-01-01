@@ -128,7 +128,14 @@ n'a pas d'effet sur le calcul.
   `/salles/disponibilite` affiche un bandeau « Jour férié » (et mention
   « Date estimative à confirmer » si `est_approximatif=true`) et adapte l'état
   vide ; un échec de récupération du calendrier ne casse pas la recherche.
-- **Module réservations/tarifs (Membre B, à finaliser côté reservations)** :
-  le contrat `salles.jours_feries.est_ferie` est disponible ; l'alignement de
-  `backend/reservations/services.py` et des règles tarifaires férié/week-end DZ
-  doit être vérifié/complété par Membre B.
+- **Module réservations/tarifs (état après PR #67, `6d8de54`, mergée sur `main`)** :
+  `backend/reservations/services.py` consomme désormais `salles.jours_feries.est_ferie`
+  (source unique ; doublon `backend/reservations/jours_feries.py` / `jours_feries_dz.json`
+  supprimé). Le blocage férié et le tarif appliquent un multiplicateur unique
+  (jour férié +30 % prioritaire, sinon week-end algérien vendredi-samedi +20 %,
+  sans cumul), avec tests couvrant la fête religieuse estimative `2027-03-10`.
+  Rappels : les dates religieuses restent estimatives (`est_approximatif: true`,
+  à confirmer par décret officiel) ; le cache est par processus (`LocMemCache`)
+  tant qu'un cache partagé (`CACHES`) n'est pas configuré en prod ; la migration
+  `salles/migrations/0003_jourferie.py` doit être appliquée sur Neon (la table
+  n'est pas requise par `est_ferie()`).
