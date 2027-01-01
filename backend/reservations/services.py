@@ -80,25 +80,34 @@ def _verifier_horaires(salle: Salle, debut: datetime, fin: datetime) -> None:
         )
 
 
+def determiner_majoration_tarifaire(debut: datetime) -> tuple[bool, Decimal]:
+    """Retourne (majoré, multiplicateur) pour un créneau selon le calendrier.
+
+    Règles métier :
+    - jour férié algérien (calendrier ``salles``) : +30 % ;
+    - week-end algérien (vendredi, samedi) : +20 % ;
+    - le jour férié prime sur le week-end, sans cumul des deux taux.
+    """
+    jour_ferie = est_ferie(debut)
+    weekend = debut.weekday() in (4, 5)
+    if jour_ferie:
+        return True, HOLIDAY_MULTIPLIER
+    if weekend:
+        return True, WEEKEND_MULTIPLIER
+    return False, DEFAULT_WEEKEND_HOLIDAY_MULTIPLIER
+
+
 def _calculer_tarif(
     utilisateur, salle: Salle, debut: datetime, fin: datetime
 ) -> PriceBreakdown:
     """Applique la tarification pure aux données de la salle et de l'utilisateur."""
-    jour_ferie = est_ferie(debut)
-    weekend = debut.weekday() in (4, 5)  # week-end algérien : vendredi-samedi
-    # Un seul multiplicateur : le jour férié prime sur le week-end (pas de cumul).
-    if jour_ferie:
-        multiplicateur = HOLIDAY_MULTIPLIER
-    elif weekend:
-        multiplicateur = WEEKEND_MULTIPLIER
-    else:
-        multiplicateur = DEFAULT_WEEKEND_HOLIDAY_MULTIPLIER
+    majore, multiplicateur = determiner_majoration_tarifaire(debut)
     return calculate_reservation_price(
         start=debut,
         end=fin,
         hourly_rate=Decimal(salle.tarif_horaire),
         has_university_email=utilisateur.est_email_universitaire(),
-        is_weekend_or_holiday=jour_ferie or weekend,
+        is_weekend_or_holiday=majore,
         weekend_holiday_multiplier=multiplicateur,
     )
 

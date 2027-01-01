@@ -18,7 +18,7 @@ from django.utils import timezone
 from accounts.models import RoleUtilisateur, User
 from reservations.models import Reservation, StatutReservation
 from reservations.pricing import calculate_reservation_price
-from reservations.services import ALGERIA_TZ
+from reservations.services import ALGERIA_TZ, determiner_majoration_tarifaire
 from salles.management.commands.seed_equipements import EQUIPEMENTS
 from salles.models import Equipement, ImageSalle, Salle, TypeSalle
 
@@ -386,12 +386,14 @@ class Command(BaseCommand):
                 donnees["heure_fin"],
                 tzinfo=ALGERIA_TZ,
             )
+            majore, multiplicateur = determiner_majoration_tarifaire(debut)
             tarif = calculate_reservation_price(
                 start=debut,
                 end=fin,
                 hourly_rate=Decimal(salle.tarif_horaire),
                 has_university_email=etudiant.est_email_universitaire(),
-                is_weekend_or_holiday=debut.weekday() >= 5,
+                is_weekend_or_holiday=majore,
+                weekend_holiday_multiplier=multiplicateur,
             )
             Reservation.objects.update_or_create(
                 id=_id_reservation_demo(donnees["cle"]),
