@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import IntegrityError, connection, transaction
 from drf_spectacular.generators import SchemaGenerator
 from rest_framework.test import APIClient
@@ -12,6 +13,7 @@ from rest_framework.test import APIClient
 from accounts.models import RoleUtilisateur
 from reservations.models import Reservation, StatutReservation
 from reservations.services import ALGERIA_TZ
+from salles.jours_feries import est_ferie
 from salles.models import Salle
 
 DEBUT = datetime(2026, 12, 24, 9, 0, tzinfo=timezone.utc)
@@ -263,6 +265,17 @@ def creneau_futur(*, jours=2, heure=14, duree_heures=2):
     return debut, debut + timedelta(hours=duree_heures)
 
 
+def creneau_ouvre(*, heure=14, duree_heures=2):
+    """Créneau futur hors week-end algérien et hors jours fériés (tarif normal)."""
+    jour = datetime.now(ALGERIA_TZ).date() + timedelta(days=2)
+    while jour.weekday() in (4, 5) or est_ferie(jour):
+        jour += timedelta(days=1)
+    debut = datetime.combine(
+        jour, datetime.min.time().replace(hour=heure), tzinfo=ALGERIA_TZ
+    )
+    return debut, debut + timedelta(hours=duree_heures)
+
+
 def payload_creation(salle, debut, fin):
     return {"salle": str(salle.id), "debut": debut.isoformat(), "fin": fin.isoformat()}
 
@@ -283,16 +296,16 @@ def test_api_creation_reservation_exige_authentification():
 
 
 @pytest.mark.django_db
-def test_api_creation_reservation_calcule_le_tarif():
+def test_api_creation_reservation_calcule_le_tarif(calendrier_jours_feries_local):
     gestionnaire = creer_utilisateur(
         "gest.creer@example.com", RoleUtilisateur.GESTIONNAIRE
     )
     etudiant = creer_utilisateur("etu.creer@example.com")
     salle = creer_salle(gestionnaire)
-    # Le tarif ne dépend pas du calendrier : on neutralise les jours fériés.
+    # Créneau en semaine hors férié : tarif normal, sans majoration.
     salle.fermee_jours_feries = False
     salle.save(update_fields=["fermee_jours_feries"])
-    debut, fin = creneau_futur()
+    debut, fin = creneau_ouvre()
 
     client = APIClient()
     client.force_authenticate(etudiant)
@@ -313,17 +326,19 @@ def test_api_creation_reservation_calcule_le_tarif():
 
 
 @pytest.mark.django_db
-def test_api_creation_reduction_heures_creuses_et_email_universitaire():
+def test_api_creation_reduction_heures_creuses_et_email_universitaire(
+    calendrier_jours_feries_local,
+):
     gestionnaire = creer_utilisateur(
         "gest.reduction@example.com", RoleUtilisateur.GESTIONNAIRE
     )
     etudiant = creer_utilisateur("etu.reduction@example.com")
     universitaire = creer_utilisateur("etu.reduction@univ-alger.dz")
     salle = creer_salle(gestionnaire)
-    # La réduction ne dépend pas du calendrier : on neutralise les jours fériés.
+    # Créneaux en semaine hors férié : seule la réduction de 30 % s'applique.
     salle.fermee_jours_feries = False
     salle.save(update_fields=["fermee_jours_feries"])
-    debut, fin = creneau_futur(heure=9, duree_heures=2)
+    debut, fin = creneau_ouvre(heure=9, duree_heures=2)
 
     client = APIClient()
     client.force_authenticate(etudiant)
@@ -335,7 +350,7 @@ def test_api_creation_reduction_heures_creuses_et_email_universitaire():
     assert creneaux.json()["tarif_final"] == "14.00"
 
     # email universitaire : -30 % sur un créneau hors heures creuses
-    debut, fin = creneau_futur(jours=3, heure=14, duree_heures=2)
+    debut, fin = creneau_ouvre(heure=14, duree_heures=2)
     client.force_authenticate(universitaire)
     reponse = client.post(
         "/api/reservations/", payload_creation(salle, debut, fin), format="json"
@@ -472,8 +487,19 @@ def test_api_creation_refuse_creneau_invalide_ou_salle_inactive():
     assert Reservation.objects.count() == 0
 
 
+@pytest.fixture
+def calendrier_jours_feries_local(monkeypatch):
+    """Calendrier de repli de ``salles``, sans appel réseau ni cache résiduel."""
+    cache.clear()
+    monkeypatch.setattr(
+        "salles.jours_feries.recuperer_jours_feries_api", lambda _annee: []
+    )
+    yield
+    cache.clear()
+
+
 @pytest.mark.django_db
-def test_api_creation_refuse_jour_ferie():
+def test_api_creation_refuse_jour_ferie(calendrier_jours_feries_local):
     gestionnaire = creer_utilisateur(
         "gest.ferie@example.com", RoleUtilisateur.GESTIONNAIRE
     )
@@ -508,16 +534,98 @@ def test_api_creation_refuse_jour_ferie():
 
 
 @pytest.mark.django_db
-def test_api_apercu_tarif_sans_ecriture():
+def test_api_creation_refuse_fete_religieuse_estimee(calendrier_jours_feries_local):
+    """Les fêtes mobiles du calendrier de ``salles`` bloquent la création."""
+    gestionnaire = creer_utilisateur(
+        "gest.ferie.mobile@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.ferie.mobile@example.com")
+    salle = creer_salle(gestionnaire)
+    client = APIClient()
+    client.force_authenticate(etudiant)
+
+    # Aïd el-Fitr 2027 (date estimée du calendrier local).
+    debut = datetime(2027, 3, 10, 14, 0, tzinfo=ALGERIA_TZ)
+    fin = debut + timedelta(hours=2)
+
+    reponse = client.post(
+        "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+    )
+    assert reponse.status_code == 400
+    assert reponse.json()["detail"] == "Réservation impossible un jour férié."
+    assert Reservation.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_tarif_ferie_suit_le_calendrier_de_salles(calendrier_jours_feries_local):
+    """Le flag tarifaire suit les jours fériés du calendrier de ``salles``."""
+    gestionnaire = creer_utilisateur(
+        "gest.tarif.ferie@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.tarif.ferie@example.com")
+    salle = creer_salle(gestionnaire)
+    salle.fermee_jours_feries = False
+    salle.save(update_fields=["fermee_jours_feries"])
+    client = APIClient()
+    client.force_authenticate(etudiant)
+
+    # Aïd el-Fitr 2027 (fête estimée), salle ouverte les jours fériés.
+    debut = datetime(2027, 3, 10, 14, 0, tzinfo=ALGERIA_TZ)
+    fin = debut + timedelta(hours=2)
+    reponse = client.post(
+        "/api/reservations/", payload_creation(salle, debut, fin), format="json"
+    )
+    assert reponse.status_code == 201
+    assert Reservation.objects.get().tarif_ferie_applique is True
+
+    # Jeudi ouvré : ni férié ni week-end.
+    debut_ouvre = datetime(2027, 3, 18, 14, 0, tzinfo=ALGERIA_TZ)
+    apercu = client.get(
+        "/api/reservations/apercu-tarif/",
+        payload_creation(salle, debut_ouvre, debut_ouvre + timedelta(hours=2)),
+    )
+    assert apercu.status_code == 200
+    assert apercu.json()["tarif_ferie_applique"] is False
+
+
+@pytest.mark.django_db
+def test_tarif_weekend_algerien_vendredi_samedi(calendrier_jours_feries_local):
+    """Le week-end tarifaire est vendredi-samedi, pas samedi-dimanche."""
+    gestionnaire = creer_utilisateur(
+        "gest.tarif.weekend@example.com", RoleUtilisateur.GESTIONNAIRE
+    )
+    etudiant = creer_utilisateur("etu.tarif.weekend@example.com")
+    salle = creer_salle(gestionnaire)
+    salle.fermee_jours_feries = False
+    salle.save(update_fields=["fermee_jours_feries"])
+    client = APIClient()
+    client.force_authenticate(etudiant)
+
+    def flag_tarif(jour):
+        debut = datetime.combine(jour, time(14), tzinfo=ALGERIA_TZ)
+        reponse = client.get(
+            "/api/reservations/apercu-tarif/",
+            payload_creation(salle, debut, debut + timedelta(hours=2)),
+        )
+        assert reponse.status_code == 200
+        return reponse.json()["tarif_ferie_applique"]
+
+    assert flag_tarif(date(2027, 1, 8)) is True  # vendredi
+    assert flag_tarif(date(2027, 1, 9)) is True  # samedi
+    assert flag_tarif(date(2027, 1, 10)) is False  # dimanche
+
+
+@pytest.mark.django_db
+def test_api_apercu_tarif_sans_ecriture(calendrier_jours_feries_local):
     gestionnaire = creer_utilisateur(
         "gest.apercu@example.com", RoleUtilisateur.GESTIONNAIRE
     )
     etudiant = creer_utilisateur("etu.apercu@example.com")
     salle = creer_salle(gestionnaire)
-    # L'aperçu tarifaire ne dépend pas du calendrier : on neutralise les jours fériés.
+    # Créneau en semaine hors férié : tarif normal sans majoration.
     salle.fermee_jours_feries = False
     salle.save(update_fields=["fermee_jours_feries"])
-    debut, fin = creneau_futur(heure=9, duree_heures=2)
+    debut, fin = creneau_ouvre(heure=9, duree_heures=2)
     params = payload_creation(salle, debut, fin)
 
     assert APIClient().get("/api/reservations/apercu-tarif/", params).status_code == 401

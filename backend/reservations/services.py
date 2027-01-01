@@ -15,11 +15,17 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Sum
 from django.utils import timezone
 
+from salles.jours_feries import est_ferie
 from salles.models import Salle
 
-from .jours_feries import est_ferie
 from .models import Reservation, StatutReservation
-from .pricing import PriceBreakdown, calculate_reservation_price
+from .pricing import (
+    DEFAULT_WEEKEND_HOLIDAY_MULTIPLIER,
+    HOLIDAY_MULTIPLIER,
+    WEEKEND_MULTIPLIER,
+    PriceBreakdown,
+    calculate_reservation_price,
+)
 
 QUOTA_RESERVATIONS_ACTIVES = 2
 
@@ -78,12 +84,22 @@ def _calculer_tarif(
     utilisateur, salle: Salle, debut: datetime, fin: datetime
 ) -> PriceBreakdown:
     """Applique la tarification pure aux données de la salle et de l'utilisateur."""
+    jour_ferie = est_ferie(debut)
+    weekend = debut.weekday() in (4, 5)  # week-end algérien : vendredi-samedi
+    # Un seul multiplicateur : le jour férié prime sur le week-end (pas de cumul).
+    if jour_ferie:
+        multiplicateur = HOLIDAY_MULTIPLIER
+    elif weekend:
+        multiplicateur = WEEKEND_MULTIPLIER
+    else:
+        multiplicateur = DEFAULT_WEEKEND_HOLIDAY_MULTIPLIER
     return calculate_reservation_price(
         start=debut,
         end=fin,
         hourly_rate=Decimal(salle.tarif_horaire),
         has_university_email=utilisateur.est_email_universitaire(),
-        is_weekend_or_holiday=debut.weekday() >= 5,
+        is_weekend_or_holiday=jour_ferie or weekend,
+        weekend_holiday_multiplier=multiplicateur,
     )
 
 
