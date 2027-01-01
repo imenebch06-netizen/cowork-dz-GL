@@ -30,8 +30,15 @@ flowchart TD
     end
 
     subgraph TARIF["Tarif dynamique (pricing.py — fonction pure, sans base de données)"]
-        I -- "Oui" --> J1["durée = (fin - début) en minutes"]
-        J1 --> J2["base = durée / 60 × tarif_horaire"]
+        I -- "Oui" --> J0{"jour férié (est_ferie) ?"}
+        J0 -- "Oui" --> J0b["multiplicateur = 1.30 (+30 %)"]
+        J0 -- "Non" --> J0c{"vendredi ou samedi ?"}
+        J0c -- "Oui" --> J0d["multiplicateur = 1.20 (+20 %)"]
+        J0c -- "Non" --> J0e["multiplicateur = 1.00"]
+        J0b --> J1["durée = (fin - début) en minutes"]
+        J0d --> J1
+        J0e --> J1
+        J1 --> J2["base = durée / 60 × tarif_horaire × multiplicateur"]
         J2 --> J3["minutes heures creuses = intersection avec [08:00, 11:00["]
         J3 --> J4["réduction heures creuses = 30 % au prorata de ces minutes"]
         J1 --> J5["réduction email universitaire = 30 % de la base"]
@@ -101,7 +108,7 @@ avant l'insertion, et PostgreSQL garantit l'atomicité en dernier rempart.
 
 | Erreur | Condition | Code HTTP |
 | --- | --- | --- |
-| Jour férié | `salle.fermee_jours_feries` et date dans `jours_feries_dz.json` | 400 |
+| Jour férié | `salle.fermee_jours_feries` et `est_ferie(date)` (calendrier de `salles`) | 400 |
 | Quota | 2 réservations actives déjà présentes | 400 |
 | Créneau / horaires | passé, deux journées, hors `heure_ouverture..heure_fermeture`, salle inactive | 400 |
 | Chevauchement | `IntegrityError` sur `reservation_no_overlap_active` ou pré-contrôle | 409 |
@@ -117,16 +124,21 @@ est toujours calculé côté serveur, jamais fait confiance au client.
 | `start`, `end` | créneau normalisé en heure d'Algérie (UTC+1) | durée et intersection heures creuses |
 | `hourly_rate` | `salle.tarif_horaire` | tarif horaire de la salle |
 | `has_university_email` | `utilisateur.est_email_universitaire()` | éligibilité à la réduction étudiante |
+| `is_weekend_or_holiday` | `est_ferie(debut)` ou `debut.weekday() in (4, 5)` | drapeau `tarif_ferie_applique` |
+| `weekend_holiday_multiplier` | `1.30` si férié, `1.20` si vendredi/samedi, sinon `1.00` | majoration unique, sans cumul |
 
-Aucune majoration week-end/férié n'est appliquée : le multiplicateur paramétrable
-de `calculate_reservation_price()` reste à `1.00` (valeur métier à confirmer) et
-n'est pas transmis par `services.py`. Un jour férié est bloqué en amont
-(`400`) lorsque `salle.fermee_jours_feries` est actif, conformément à DOC-03 et
-DOC-04.
+La majoration est choisie par `services.py` à partir du calendrier unique de
+`salles` (`est_ferie`) et du **week-end algérien (vendredi–samedi)** :
+**+30 %** un jour férié, **+20 %** le week-end. Un seul multiplicateur est
+transmis à la fonction pure : le jour férié prime lorsque les deux coïncident
+(ex. `2027-01-01`, vendredi férié → `1.30`, jamais `1.20 × 1.30`). Un jour férié
+est bloqué en amont (`400`) lorsque `salle.fermee_jours_feries` est actif,
+conformément à DOC-03 et DOC-04 : le +30 % ne concerne que les salles
+explicitement ouvertes les jours fériés.
 
 Règles :
 
-- `base = (durée_minutes / 60) × tarif_horaire`, arrondie au centime ;
+- `base = (durée_minutes / 60) × tarif_horaire × multiplicateur`, arrondie au centime ;
 - fenêtre **heures creuses** `[08:00, 11:00[` : réduction de **30 %** au prorata
   des minutes effectivement dans la fenêtre ;
 - **email universitaire** : réduction de **30 %** sur toute la durée ;
