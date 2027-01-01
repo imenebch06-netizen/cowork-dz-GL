@@ -18,9 +18,47 @@ Conséquences** et renvoie aux fichiers qui l'implémentent.
 
 ## ADR-002 — Intégration externe et performance
 
-> Section attribuée au **Membre A** (salles et disponibilités : import et cache
-> des jours fériés, recherche de disponibilité et index). À compléter dans ce
-> fichier.
+| Champ | Valeur |
+| --- | --- |
+| Statut | Accepté (implémentation Membre A livrée) ; branchement tarif/réservation côté Membre B encore à aligner |
+| Porteur | Membre A (salles, disponibilités, jours fériés) |
+| Sprint | Sprint 2 |
+
+### Contexte
+
+Le module `salles` doit (1) signaler les jours fériés algériens dans la recherche de disponibilité et exposer un contrat `est_ferie(date)` réutilisable par les réservations/tarifs (Membre B), et (2) fournir une recherche de disponibilité fiable, performante et sans N+1. Contraintes : pas de lecture DB pour le contrat férié (appelé avant transaction/règles métier), dépendance externe potentiellement indisponible, PostgreSQL/ORM Django, API REST DRF, fuseau métier `Africa/Algiers` (UTC+1 fixe).
+
+### Alternatives envisagées
+
+1. **Jours fériés — appel Nager.Date à chaque requête** : simple, mais latence/rate-limit et indisponibilité réseau bloquent la recherche.
+2. **Jours fériés — fichier local uniquement** : robuste hors ligne, mais nécessite une mise à jour manuelle pour les dates confirmées/évolutions.
+3. **Jours fériés — table `JourFerie` en base comme source de vérité runtime** : administrable, mais ajoute une lecture DB dans le chemin critique et dépend de la migration/données.
+4. **Disponibilité — filtrage en Python après chargement des réservations** : simple à écrire, mais N+1 et volume mémoire inutiles.
+5. **Disponibilité — SQL brut / exclusion PostgreSQL côté recherche** : performant, mais contredit la contrainte ORM-only du projet.
+
+### Solution retenue
+
+1. **Contrat jours fériés (`backend/salles/jours_feries.py`)** : fonction pure côté DB `est_ferie(date_cible)` / `obtenir_jour_ferie(date_cible)`.
+   - Normalisation de date : `datetime` aware converti en `Africa/Algiers` (repli `UTC+1` fixe si `tzdata` absent), `datetime` naïf supposé local Alger.
+   - Chaîne de résolution : cache Django 24 h (`dz_cowork:jours_feries:<annee>`) → API Nager.Date `https://date.nager.at/api/v3/PublicHolidays/<annee>/DZ` via `urllib.request` stdlib, timeout **3 s** → repli local `backend/salles/data/jours_feries_dz.json` + `logger.warning`.
+   - Nager.Date (DZ) ne fournit que les jours fixes ; les fêtes religieuses locales (`est_approximatif: true`, 2026/2027, 14 jours/an) sont fusionnées/conservées (`_fusionner_api_et_local`).
+   - Aucune exception réseau ne remonte à l'appelant ; retour `bool`/`None`.
+   - Persistance admin/audit séparée : modèle `JourFerie` + migration `0003_jourferie.py` + commande `import_jours_feries` (`--annee`, `--offline`, `--forcer`) ; le runtime ne lit pas cette table.
+
+2. **Branchement disponibilité (`backend/salles/disponibilite.py`)** : si `obtenir_jour_ferie(date)` est non nul, exclusion des salles `fermee_jours_feries=True` (pas de SQL supplémentaire). La recherche reste ORM-only.
+
+3. **Performance recherche** :
+   - Index `Salle` : `proprietaire` FK (db_index), `est_active` (db_index), `type_salle` (db_index), `ville` (db_index), `wilaya` (db_index), `idx_salle_capacite (capacite)`, `idx_salle_active_cap (est_active, capacite)`, `idx_salle_ville_type (ville, type_salle)`.
+   - Préchargement : `select_related("proprietaire")` + `prefetch_related("equipements", "images")`.
+   - Anti-chevauchement : sous-requête corrélée `Exists` sur `Reservation` active (`A_VENIR`, `EN_COURS`) avec `debut < fin_demandee` et `fin > debut_demande` ; pas de doublon ni chargement Python.
+   - Validation par tests `assertNumQueries(...)` (disponibilité US-08/US-16) et tests anti N+1 consultation salles.
+
+### Justification & limites connues
+
+- **Pourquoi ce choix** : répond aux contraintes du sujet (intégration externe réelle, timeout court, cache, repli local, index/perf) sans casser le chemin critique si l'API externe tombe. Le contrat DB-free évite un couplage migration/transaction pour Membre B.
+- **Limite cache** : le cache Django par défaut (`LocMemCache`) est par processus ; avec plusieurs workers Gunicorn, chaque worker peut recalculer/réinterroger l'API. Acceptable en démo ; en prod, configurer un cache partagé (`CACHES`, ex. Redis/Memcached) si nécessaire.
+- **Limite dates religieuses** : dates 2026/2027 estimatives (`est_approximatif=true`) à confirmer par décret officiel ; la correction doit être faite dans `jours_feries_dz.json` (source runtime) puis cache vidé / import relancé pour la table d'audit.
+- **Branchement reservations (état actuel vérifié)** : `backend/reservations/services.py` importe encore `from .jours_feries import est_ferie` (module local `reservations`) à ce jour ; le branchement vers `salles.jours_feries.est_ferie` et l'application complète des règles tarifaires férié/week-end DZ restent à finaliser côté Membre B. Le contrat Membre A est prêt et utilisé par la disponibilité salles.
 
 ## ADR-003 — Sécurité et déploiement
 
