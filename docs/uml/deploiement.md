@@ -4,28 +4,20 @@
 
 ## Diagramme
 
-```mermaid
-flowchart LR
-    Repo["Dépôt GitHub<br/>(branche main + CI GitHub Actions)"]
-    Client["Navigateur<br/>(Client / Utilisateur)"]
-    Front["Frontend — Vercel<br/>(React 19 + Vite, build statique)<br/>rewrite SPA : /(.*) → /index.html"]
-    API["Backend — Render<br/>(Django 6 + DRF + Gunicorn + WhiteNoise)<br/>/api/..., /docs/, /api/health/"]
-    DB[("Base de données — Neon<br/>(PostgreSQL)")]
-    Cloud["Cloudinary<br/>(optionnel : photos de salles<br/>et registres de commerce)"]
-    Nager["Nager.Date<br/>(optionnel : jours fériés DZ)"]
+![Diagramme de déploiement UML de DZ-Cowork](deploiement.svg)
 
-    Client -->|"HTTPS : pages et assets statiques"| Front
-    Front -->|"HTTPS — Axios + JWT Bearer<br/>(VITE_API_URL, CORS restreint)"| API
-    API -->|"psycopg 3 / DATABASE_URL<br/>(PostgreSQL, SSL requis)"| DB
-    DB -->|"Réponses SQL"| API
-    API -->|"JSON (200 / 201 / 400 / 401 / 403 / 404 / 409 / 5xx)"| Front
-    Front -->|"Rendu React<br/>(React Router)"| Client
+> Source PlantUML : [`deploiement.puml`](deploiement.puml). Le diagramme est
+> rendu avec PlantUML au format UML de déploiement (nœuds, composants,
+> artefacts, base de données, interfaces et protocoles). Mermaid ne prend pas
+> en charge cette notation UML de déploiement ; il est donc remplacé par ce
+> rendu, conformément au cahier des charges qui autorise Mermaid **ou**
+> PlantUML. Une version PNG est également disponible :
+> [`deploiement.png`](deploiement.png).
 
-    API -.->|"HTTPS optionnel<br/>(upload images et registres)"| Cloud
-    API -.->|"HTTPS optionnel (timeout 3 s)<br/>cache 24 h + repli JSON local"| Nager
+Pour régénérer l'image après modification de la source :
 
-    Repo -->|"push main : CI puis déploiement automatique"| Front
-    Repo -->|"push main : Blueprint render.yaml<br/>collectstatic + migrate + Gunicorn"| API
+```bash
+java -jar plantuml.jar -tsvg -charset UTF-8 docs/uml/deploiement.puml
 ```
 
 ## Explication

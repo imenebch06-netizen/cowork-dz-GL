@@ -1,0 +1,74 @@
+@startuml
+!pragma layout smetana
+skinparam shadowing false
+skinparam componentStyle uml2
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam ranksep 45
+skinparam nodesep 30
+skinparam node {
+  BackgroundColor #EAF4E4
+  BorderColor #5B7F4B
+}
+skinparam component {
+  BackgroundColor #F4B183
+  BorderColor #8A4B1E
+}
+skinparam artifact {
+  BackgroundColor #BDD7EE
+  BorderColor #2F5597
+}
+skinparam database {
+  BackgroundColor #D9EAD3
+  BorderColor #5B7F4B
+}
+title DZ-Cowork — Diagramme de déploiement (UML)
+
+node "Poste client" as ClientNode {
+  component "Navigateur / SPA React 19\n(Vite + React Router)" as SPA
+}
+
+node "Vercel — Frontend" as VercelNode {
+  component "Hébergement frontend\nCDN HTTPS + rewrite SPA" as VercelCDN
+  artifact "Bundle statique\nindex.html + assets JS/CSS" as Bundle
+  VercelCDN --> Bundle : sert
+}
+
+node "Render — Backend" as RenderNode {
+  component "API REST\nDjango 6 + DRF" as API
+  component "Gunicorn + WhiteNoise\nWSGI / fichiers statiques" as Gunicorn
+  Gunicorn --> API : exécute
+}
+
+node "Neon — PostgreSQL" as NeonNode {
+  database "PostgreSQL\ncomptes, salles, réservations,\néquipements, jours fériés" as DB
+}
+
+node "Cloudinary — SaaS" as CloudinaryNode {
+  component "Stockage médias\nphotos de salles\nregistres de commerce" as Cloudinary
+}
+
+node "Nager.Date — SaaS" as NagerNode {
+  component "API jours fériés DZ\nPublicHolidays/{annee}/DZ" as Nager
+}
+
+node "GitHub" as GitHubNode {
+  component "Dépôt Git\nmain + Pull Requests" as Repo
+  component "GitHub Actions\nCI : black, ruff, pytest,\neslint, prettier, build" as CI
+  Repo --> CI : push / PR
+}
+
+interface "API REST / HTTPS\nJSON + JWT Bearer" as IRest
+interface "PostgreSQL / TLS\nTCP psycopg 3" as IPg
+
+SPA --> VercelCDN : HTTPS\n(assets statiques)
+API -- IRest
+SPA --> IRest : consomme
+DB -- IPg
+API --> IPg : consomme
+API ..> Cloudinary : HTTPS\n(optionnel)
+API ..> Nager : HTTPS\n(timeout 3 s, cache 24 h)
+CI ..> VercelCDN : déploie (main)
+CI ..> RenderNode : déploie (main)
+
+@enduml
