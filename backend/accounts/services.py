@@ -1,9 +1,15 @@
 """Logique métier d'authentification et de gestion des comptes."""
 
+from pathlib import Path
+
+import cloudinary
+import cloudinary.uploader
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
+from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from reservations.models import Reservation, StatutReservation
@@ -48,6 +54,16 @@ class AdminRoleError(UserManagementError):
 
 class DemandeGestionnaireError(Exception):
     """Base des erreurs métier sur les demandes de gestionnaire."""
+
+
+class RegistreUploadError(Exception):
+    """Erreur contrôlée lors de l'envoi du registre vers un stockage externe."""
+
+    def __init__(self, code_http, detail=None, erreurs_champs=None):
+        super().__init__(detail or "Erreur lors de l'envoi du registre de commerce.")
+        self.code_http = code_http
+        self.detail = detail
+        self.erreurs_champs = erreurs_champs or {}
 
 
 class RoleIncompatibleError(DemandeGestionnaireError):
@@ -237,8 +253,69 @@ def delete_user_account(utilisateur, *, acteur):
     utilisateur.delete()
 
 
+DOSSIER_CLOUDINARY_REGISTRES = "dz-cowork/registres-commerce"
+
+
+def _configurer_cloudinary():
+    cloud_name = getattr(settings, "CLOUDINARY_CLOUD_NAME", "")
+    api_key = getattr(settings, "CLOUDINARY_API_KEY", "")
+    api_secret = getattr(settings, "CLOUDINARY_API_SECRET", "")
+    if not (cloud_name and api_key and api_secret):
+        raise RegistreUploadError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "L'hébergement des documents (Cloudinary) n'est pas configuré. "
+                "Veuillez contacter l'administrateur."
+            ),
+        )
+
+    cloudinary.config(
+        cloud_name=cloud_name,
+        api_key=api_key,
+        api_secret=api_secret,
+        secure=True,
+    )
+
+
+def envoyer_registre_vers_cloudinary(fichier):
+    """Envoie le registre validé vers Cloudinary et retourne son URL HTTPS."""
+    _configurer_cloudinary()
+    extension = Path(getattr(fichier, "name", "") or "").suffix.lower()
+    resource_type = "raw" if extension == ".pdf" else "image"
+    try:
+        resultat = cloudinary.uploader.upload(
+            fichier,
+            folder=DOSSIER_CLOUDINARY_REGISTRES,
+            resource_type=resource_type,
+        )
+    except Exception as exc:
+        raise RegistreUploadError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "L'envoi du registre de commerce vers Cloudinary a échoué. "
+                "Veuillez réessayer."
+            ),
+        ) from exc
+
+    url = resultat.get("secure_url") if isinstance(resultat, dict) else None
+    if not isinstance(url, str) or not url.startswith("https://") or len(url) > 500:
+        raise RegistreUploadError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Cloudinary n'a pas renvoyé d'URL de document exploitable. "
+                "Veuillez réessayer."
+            ),
+        )
+    return url
+
+
 def soumettre_demande_gestionnaire(*, utilisateur, registre_commerce):
-    """Crée une demande de rôle gestionnaire en attente d'approbation."""
+    """Crée une demande de rôle gestionnaire en attente d'approbation.
+
+    Le registre est envoyé vers un stockage externe (Cloudinary) : le disque
+    de Render en offre gratuite est éphémère et ne doit pas contenir les
+    fichiers uploadés.
+    """
     if utilisateur.est_gestionnaire():
         raise RoleIncompatibleError("Vous êtes déjà gestionnaire.")
     if utilisateur.est_admin():
@@ -251,9 +328,10 @@ def soumettre_demande_gestionnaire(*, utilisateur, registre_commerce):
         raise DemandeDejaEnAttenteError(
             "Une demande est déjà en attente de traitement."
         )
+    url_registre = envoyer_registre_vers_cloudinary(registre_commerce)
     return DemandeGestionnaire.objects.create(
         utilisateur=utilisateur,
-        registre_commerce=registre_commerce,
+        registre_commerce=url_registre,
     )
 
 
@@ -426,9 +504,7 @@ def construire_fiche_utilisateur(utilisateur):
                 "motif_refus": demande.motif_refus,
                 "date_demande": demande.date_demande,
                 "date_traitement": demande.date_traitement,
-                "registre_commerce": (
-                    demande.registre_commerce.url if demande.registre_commerce else None
-                ),
+                "registre_commerce": demande.registre_commerce or None,
             }
             if demande
             else None

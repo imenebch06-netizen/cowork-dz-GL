@@ -108,7 +108,7 @@ recommandée est le déploiement par **Blueprint** :
 | `CSRF_TRUSTED_ORIGINS` | Non | Render ajoute automatiquement `https://<RENDER_EXTERNAL_HOSTNAME>`. À compléter pour un domaine personnalisé. |
 | `SIMPLE_JWT_ACCESS_TOKEN_LIFETIME` | Non | Durée du jeton d'accès (défaut : `5m`). |
 | `SIMPLE_JWT_REFRESH_TOKEN_LIFETIME` | Non | Durée du jeton de rafraîchissement (défaut : `1d`). |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Non | Requises uniquement pour l'upload des photos de salles ; sans elles, l'endpoint renvoie `503`. |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Non | Requises pour l'upload des photos de salles et des registres de commerce (aucun fichier n'est stocké sur le disque éphémère de Render) ; sans elles, ces endpoints renvoient `503`. |
 
 Lorsque `DEBUG=False`, le backend active `SECURE_PROXY_SSL_HEADER`, les cookies
 sécurisés et WhiteNoise pour les fichiers statiques. `gunicorn` et `whitenoise`
@@ -216,7 +216,7 @@ $login.user.role
 | `DATABASE_URL doit utiliser le schéma...` | La chaîne ne commence pas par `postgres://` ou `postgresql://` ; corriger la variable dans Render. |
 | Erreur de migration au build | Vérifier que `DATABASE_URL` est accessible depuis Render et que la base Neon est active. |
 | Page blanche ou 404 sur une route profonde | Vérifier la présence de `frontend/vercel.json` et le rewrite vers `/index.html`. |
-| Erreur 503 sur l'upload de photos | Configurer les trois variables Cloudinary ou laisser la fonctionnalité désactivée. |
+| Erreur 503 sur l'upload de photos ou le dépôt d'un registre de commerce | Configurer les trois variables Cloudinary ; sans elles, les uploads sont désactivés proprement (`503`) et aucun fichier n'est écrit sur le disque Render. |
 | Données de démo absentes | Relancer `python manage.py seed` avec `DATABASE_URL` pointant vers Neon. |
 
 ## 8. URLs de production

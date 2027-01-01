@@ -34,6 +34,7 @@ from .services import (
     DemandeDejaTraiteeError,
     InvalidCredentialsError,
     LastSuperuserError,
+    RegistreUploadError,
     RelatedDataError,
     RoleIncompatibleError,
     SelfAccountActionError,
@@ -330,6 +331,9 @@ class UtilisateurViewSet(viewsets.ModelViewSet):
             201: DemandeGestionnaireSerializer,
             400: OpenApiResponse(description="Demande invalide ou déjà en attente."),
             401: OpenApiResponse(description="Authentification requise."),
+            503: OpenApiResponse(
+                description="Configuration Cloudinary manquante ou indisponible."
+            ),
         },
     ),
 )
@@ -376,6 +380,9 @@ class DemandeGestionnaireViewSet(
             )
         except (RoleIncompatibleError, DemandeDejaEnAttenteError) as exc:
             raise ValidationError({"detail": str(exc)}) from exc
+        except RegistreUploadError as exc:
+            payload = exc.erreurs_champs or {"detail": exc.detail}
+            return Response(payload, status=exc.code_http)
         except IntegrityError as exc:
             raise ValidationError(
                 {"detail": "Une demande est déjà en attente de traitement."}

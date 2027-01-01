@@ -224,12 +224,11 @@ STORAGES = {
     },
 }
 
-# Fichiers envoyés par les utilisateurs (registres de commerce).
-MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
-
+# Aucun fichier utilisateur n'est écrit sur le disque du serveur : les photos
+# de salles et les registres de commerce sont hébergés sur Cloudinary.
 # Cloudinary : lecture optionnelle (aucun secret en dur, aucun échec au démarrage
-# si les variables sont absentes). L'upload renvoie 503 tant qu'elles manquent.
+# si les variables sont absentes). Les uploads (photos de salles et registres de
+# commerce) renvoient 503 tant qu'elles manquent.
 CLOUDINARY_CLOUD_NAME = env("CLOUDINARY_CLOUD_NAME", "")
 CLOUDINARY_API_KEY = env("CLOUDINARY_API_KEY", "")
 CLOUDINARY_API_SECRET = env("CLOUDINARY_API_SECRET", "")

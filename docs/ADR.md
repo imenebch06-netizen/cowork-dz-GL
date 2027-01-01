@@ -89,6 +89,10 @@ sensibles, comme `CORS_ALLOWED_ORIGINS`, sont centralisées dans `render.yaml`.
 - **Frontend** : le client Axios unique applique un timeout, gère les erreurs
   `400/401/403/404/409/5xx` de manière homogène et affiche un bandeau de
   démarrage à froid lorsque l'API tarde ou est indisponible.
+- **Fichiers uploadés** : aucun fichier utilisateur n'est écrit sur le disque
+  éphémère de Render. Les photos de salles et les registres de commerce sont
+  envoyés vers Cloudinary, qui renvoie une URL HTTPS stockée en base ; sans
+  configuration Cloudinary, les endpoints concernés répondent `503`.
 
 #### 3. Exploitation et reproductibilité
 

@@ -164,10 +164,12 @@ class DemandeGestionnaire(models.Model):
         related_name="demandes_gestionnaire",
         db_index=True,
     )
-    registre_commerce = models.FileField(
+    registre_commerce = models.URLField(
         "registre de commerce",
-        upload_to="registres_commerce/%Y/%m/",
-        help_text="Justificatif (PDF, PNG, JPEG ou WEBP, 5 Mo maximum).",
+        max_length=500,
+        help_text=(
+            "URL externe du justificatif (PDF, PNG, JPEG ou WEBP, 5 Mo maximum)."
+        ),
     )
     statut = models.CharField(
         max_length=20,

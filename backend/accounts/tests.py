@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
@@ -808,6 +809,20 @@ def registre_pdf(name="registre.pdf"):
     return SimpleUploadedFile(name, b"%PDF-1.4 contenu", content_type="application/pdf")
 
 
+REGISTRE_CLOUDINARY_URL = "https://res.cloudinary.com/demo/raw/upload/v1/registre.pdf"
+
+
+@pytest.fixture(autouse=True)
+def cloudinary_registre(settings, monkeypatch):
+    """Simule Cloudinary pour les dépôts de demandes sans appel réseau réel."""
+    settings.CLOUDINARY_CLOUD_NAME = "demo"
+    settings.CLOUDINARY_API_KEY = "cle-test"
+    settings.CLOUDINARY_API_SECRET = "secret-test"
+    upload = MagicMock(return_value={"secure_url": REGISTRE_CLOUDINARY_URL})
+    monkeypatch.setattr("accounts.services.cloudinary.uploader.upload", upload)
+    return upload
+
+
 def test_admin_role_grants_user_management_access(client_admin):
     response = client_admin.get(USERS_URL)
 
@@ -880,7 +895,9 @@ def test_user_detail_includes_stats_salles_and_reservations(
     assert data["demande_gestionnaire"] is None
 
 
-def test_etudiant_soumet_demande_gestionnaire(client_etudiant, etudiant):
+def test_etudiant_soumet_demande_gestionnaire(
+    client_etudiant, etudiant, cloudinary_registre
+):
     response = client_etudiant.post(
         DEMANDES_URL,
         {"registre_commerce": registre_pdf()},
@@ -891,10 +908,13 @@ def test_etudiant_soumet_demande_gestionnaire(client_etudiant, etudiant):
     data = response.json()
     assert data["statut"] == StatutDemande.EN_ATTENTE
     assert data["utilisateur"]["email"] == etudiant.email
-    assert data["registre_commerce"].endswith(".pdf")
-    assert DemandeGestionnaire.objects.filter(
-        utilisateur=etudiant, statut=StatutDemande.EN_ATTENTE
-    ).exists()
+    assert data["registre_commerce"] == REGISTRE_CLOUDINARY_URL
+    cloudinary_registre.assert_called_once()
+    appel = cloudinary_registre.call_args
+    assert appel.kwargs["folder"] == "dz-cowork/registres-commerce"
+    assert appel.kwargs["resource_type"] == "raw"
+    demande = DemandeGestionnaire.objects.get(utilisateur=etudiant)
+    assert demande.registre_commerce == REGISTRE_CLOUDINARY_URL
 
 
 def test_second_demande_en_attente_refusee(client_etudiant):
@@ -935,6 +955,37 @@ def test_registre_au_format_invalide_refuse(client_etudiant):
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert "registre_commerce" in response.json()
+
+
+def test_registre_refuse_si_cloudinary_non_configure(
+    client_etudiant, settings, cloudinary_registre
+):
+    settings.CLOUDINARY_CLOUD_NAME = ""
+
+    response = client_etudiant.post(
+        DEMANDES_URL,
+        {"registre_commerce": registre_pdf()},
+        format="multipart",
+    )
+
+    assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+    assert "detail" in response.json()
+    assert not DemandeGestionnaire.objects.exists()
+    cloudinary_registre.assert_not_called()
+
+
+def test_registre_erreur_cloudinary_renvoie_503(client_etudiant, cloudinary_registre):
+    cloudinary_registre.side_effect = RuntimeError("Cloudinary indisponible")
+
+    response = client_etudiant.post(
+        DEMANDES_URL,
+        {"registre_commerce": registre_pdf()},
+        format="multipart",
+    )
+
+    assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+    assert "detail" in response.json()
+    assert not DemandeGestionnaire.objects.exists()
 
 
 def test_admin_approuve_demande_et_promeut_gestionnaire(
@@ -1016,7 +1067,7 @@ def test_liste_demandes_limitee_a_l_utilisateur(
     )
     DemandeGestionnaire.objects.create(
         utilisateur=autre_etudiant,
-        registre_commerce=registre_pdf("autre.pdf"),
+        registre_commerce=REGISTRE_CLOUDINARY_URL,
     )
 
     siennes = client_etudiant.get(DEMANDES_URL)
@@ -1031,7 +1082,7 @@ def test_liste_demandes_limitee_a_l_utilisateur(
 def test_statistiques_administration(client_admin, admin, etudiant, gestionnaire):
     DemandeGestionnaire.objects.create(
         utilisateur=etudiant,
-        registre_commerce=registre_pdf(),
+        registre_commerce=REGISTRE_CLOUDINARY_URL,
     )
 
     response = client_admin.get(STATS_URL)
