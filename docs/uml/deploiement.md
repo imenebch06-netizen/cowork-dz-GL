@@ -11,7 +11,7 @@ flowchart LR
     Front["Frontend — Vercel<br/>(React 19 + Vite, build statique)<br/>rewrite SPA : /(.*) → /index.html"]
     API["Backend — Render<br/>(Django 6 + DRF + Gunicorn + WhiteNoise)<br/>/api/..., /docs/, /api/health/"]
     DB[("Base de données — Neon<br/>(PostgreSQL)")]
-    Cloud["Cloudinary<br/>(optionnel : photos de salles)"]
+    Cloud["Cloudinary<br/>(optionnel : photos de salles<br/>et registres de commerce)"]
     Nager["Nager.Date<br/>(optionnel : jours fériés DZ)"]
 
     Client -->|"HTTPS : pages et assets statiques"| Front
@@ -21,7 +21,7 @@ flowchart LR
     API -->|"JSON (200 / 201 / 400 / 401 / 403 / 404 / 409 / 5xx)"| Front
     Front -->|"Rendu React<br/>(React Router)"| Client
 
-    API -.->|"HTTPS optionnel<br/>(upload d'images)"| Cloud
+    API -.->|"HTTPS optionnel<br/>(upload images et registres)"| Cloud
     API -.->|"HTTPS optionnel (timeout 3 s)<br/>cache 24 h + repli JSON local"| Nager
 
     Repo -->|"push main : CI puis déploiement automatique"| Front
@@ -39,7 +39,7 @@ Le diagramme décrit la topologie de déploiement finale de DZ-Cowork :
 | API | **Render** | Exécute Django 6 + Django REST Framework derrière Gunicorn ; WhiteNoise sert les fichiers statiques (admin, Swagger). |
 | Base de données | **Neon** (PostgreSQL) | Stocke les comptes, salles, équipements, réservations et jours fériés. |
 | CI/CD | **GitHub Actions** | Vérifie le backend et le frontend à chaque push/PR ; Render et Vercel redéploient depuis `main`. |
-| Cloudinary | Service externe optionnel | Héberge les photos de salles si les trois variables Cloudinary sont configurées ; sinon l'upload renvoie `503`. |
+| Cloudinary | Service externe optionnel | Héberge les photos de salles et les registres de commerce (PDF/images) si les trois variables Cloudinary sont configurées ; sinon les uploads renvoient `503` sans écriture sur le disque éphémère Render. |
 | Nager.Date | API publique optionnelle | Fournit les jours fériés fixes algériens ; en cas d'échec ou de timeout, le backend bascule sur le fichier local `jours_feries_dz.json`. |
 
 ## Flux et protocoles
@@ -60,9 +60,11 @@ Le diagramme décrit la topologie de déploiement finale de DZ-Cowork :
    codes `400`, `401`, `403`, `404`, `409`, `5xx` et les erreurs réseau, avec
    renouvellement du jeton d'accès via `/api/auth/refresh/`.
 5. **API → Cloudinary (optionnel)** : `POST /api/salles/<id>/images/upload/`
-   envoie l'image vers Cloudinary puis enregistre son URL sécurisée. Sans
-   configuration Cloudinary, l'endpoint répond `503` sans empêcher le démarrage
-   de l'API.
+   envoie l'image vers Cloudinary puis enregistre son URL sécurisée. Le dépôt
+   d'un registre de commerce (`POST /api/demandes-gestionnaire/`) envoie le
+   fichier vers Cloudinary (`resource_type=raw` pour un PDF, `image` sinon) et
+   n'enregistre que son URL HTTPS en base. Sans configuration Cloudinary, ces
+   endpoints répondent `503` sans empêcher le démarrage de l'API.
 6. **API → Nager.Date (optionnel)** : lors de la première demande de jours
    fériés d'une année, le backend interroge Nager.Date avec un timeout court,
    met le résultat en cache 24 h et conserve les dates locales en repli. Le
@@ -79,7 +81,7 @@ Le diagramme décrit la topologie de déploiement finale de DZ-Cowork :
 | Render | `DATABASE_URL` | Chaîne de connexion Neon, saisie dans Render et jamais versionnée. |
 | Render | `CORS_ALLOWED_ORIGINS` | Origines frontend autorisées, séparées par des virgules. |
 | Render | `PYTHON_VERSION=3.12.7` | Version Python du service Render. |
-| Render | `CLOUDINARY_*` (optionnel) | Active l'upload des photos de salles. |
+| Render | `CLOUDINARY_*` (optionnel) | Active l'upload des photos de salles et des registres de commerce. |
 | Neon | Chaîne de connexion PostgreSQL | Base de production ; secret stocké dans Neon/Render. |
 | GitHub | `.github/workflows/ci.yml` | CI : `black`, `ruff`, `pytest`, ESLint, Prettier, build Vite. |
 

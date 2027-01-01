@@ -257,7 +257,9 @@ class DemandeGestionnaireSerializer(serializers.ModelSerializer):
 
 
 class DemandeGestionnaireCreateSerializer(serializers.ModelSerializer):
-    """Dépôt d'une demande : registre de commerce uniquement."""
+    """Dépôt d'une demande : registre de commerce uniquement (fichier monté)."""
+
+    registre_commerce = serializers.FileField()
 
     class Meta:
         model = DemandeGestionnaire
