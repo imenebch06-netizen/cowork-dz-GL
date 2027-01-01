@@ -183,6 +183,7 @@ dépannage) est décrite dans [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 | Document | Contenu |
 | --- | --- |
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Guide de déploiement Neon / Render / Vercel (DOC-11) |
+| [`docs/ADR.md`](docs/ADR.md) | Décisions d'architecture (ADR-001 à ADR-003) |
 | [`docs/SPRINT_1.md`](docs/SPRINT_1.md) | Rapport de sprint 1 (DOC-07) |
 | [`docs/charte-graphique.md`](docs/charte-graphique.md) | Charte graphique du produit |
 | [`docs/DOC-01-cas-utilisation.md`](docs/DOC-01-cas-utilisation.md) | Diagramme UML des cas d'utilisation |
