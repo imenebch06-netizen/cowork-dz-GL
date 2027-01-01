@@ -23,19 +23,19 @@ et de gérer les réservations selon le rôle de l'utilisateur.
 
 ## Liens
 
-| Ressource                   | Lien    |
-| --------------------------- | ------- |
-| Documentation API (Swagger) | À venir |
-| API déployée                | À venir |
-| Application déployée        | À venir |
+| Ressource                   | Lien                                                                 |
+| --------------------------- | -------------------------------------------------------------------- |
+| Documentation API (Swagger) | [Swagger](https://dz-cowork-api-imenebch06.onrender.com/docs/)       |
+| API déployée                | [API Render](https://dz-cowork-api-imenebch06.onrender.com/api/health/) |
+| Application déployée        | [DZ-Cowork](https://dz-cowork-frontend.vercel.app)                    |
 | Suivi du projet (Kanban)    | [Tableau Kanban](https://github.com/users/imenebch06-netizen/projects/1) |
 
 ## Installation locale
 
 ### Prérequis
 
-- Python 3.12+
-- Node.js 20+
+- Python 3.14+
+- Node.js 22+
 - npm 10+
 - PostgreSQL ou une base Neon
 
