@@ -118,8 +118,17 @@ avant mise en production (et le cache Django vidé). Comme `est_ferie` ne lit
 pas la table `JourFerie`, une correction faite uniquement dans l'administration
 n'a pas d'effet sur le calcul.
 
-## Périmètre Jour 10
+## État d'intégration (vérifié)
 
-Le hook `est_ferie(date)` dans `backend/salles/disponibilite.py` et le
-frontend ne sont **pas encore activés** : le branchement du blocage des
-salles `fermee_jours_feries=True` lors de la recherche est prévu au Jour 11.
+- **Backend disponibilité (US-16, branché)** : `backend/salles/disponibilite.py`
+  appelle `obtenir_jour_ferie(date)` et exclut les salles
+  `fermee_jours_feries=True` lorsqu'un jour férié est détecté (sans requête SQL
+  supplémentaire).
+- **Frontend disponibilité (US-16, branché)** : la page
+  `/salles/disponibilite` affiche un bandeau « Jour férié » (et mention
+  « Date estimative à confirmer » si `est_approximatif=true`) et adapte l'état
+  vide ; un échec de récupération du calendrier ne casse pas la recherche.
+- **Module réservations/tarifs (Membre B, à finaliser côté reservations)** :
+  le contrat `salles.jours_feries.est_ferie` est disponible ; l'alignement de
+  `backend/reservations/services.py` et des règles tarifaires férié/week-end DZ
+  doit être vérifié/complété par Membre B.
