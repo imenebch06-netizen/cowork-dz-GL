@@ -11,11 +11,10 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getApiErrorMessage } from "../../api/errors";
 import { fetchUtilisateur } from "../../api/utilisateurs";
-import Alert from "../../components/ui/Alert";
 import Badge from "../../components/ui/Badge";
 import Card from "../../components/ui/Card";
+import ErrorBanner from "../../components/ui/ErrorBanner";
 import PageHeader from "../../components/ui/PageHeader";
 import Spinner from "../../components/ui/Spinner";
 import StatCard from "../../components/ui/StatCard";
@@ -77,6 +76,13 @@ export default function UtilisateurDetailPage() {
   const [utilisateur, setUtilisateur] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [retryKey, setRetryKey] = useState(0);
+
+  function recharger() {
+    setLoading(true);
+    setError(null);
+    setRetryKey((current) => current + 1);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +95,7 @@ export default function UtilisateurDetailPage() {
           setError(null);
         }
       } catch (requestError) {
-        if (!cancelled) setError(getApiErrorMessage(requestError));
+        if (!cancelled) setError(requestError);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -100,7 +106,7 @@ export default function UtilisateurDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, retryKey]);
 
   return (
     <div>
@@ -133,11 +139,7 @@ export default function UtilisateurDetailPage() {
 
       {loading && <Spinner label="Chargement de la fiche…" />}
 
-      {!loading && error && (
-        <Alert variant="error" title="Impossible de charger cet utilisateur">
-          {error}
-        </Alert>
-      )}
+      {!loading && error && <ErrorBanner error={error} onRetry={recharger} />}
 
       {!loading && !error && utilisateur && (
         <>

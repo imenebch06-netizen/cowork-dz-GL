@@ -35,16 +35,22 @@ export default function ColdStartBanner() {
   useEffect(() => {
     if (!visible) return undefined;
 
+    let cancelled = false;
     const delay =
       RETRY_DELAYS_MS[Math.min(retries, RETRY_DELAYS_MS.length - 1)];
 
     const timer = setTimeout(() => {
       checkHealth()
         .catch(() => {})
-        .finally(() => setRetries((current) => current + 1));
+        .finally(() => {
+          if (!cancelled) setRetries((current) => current + 1);
+        });
     }, delay);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [visible, retries]);
 
   if (!visible) return null;

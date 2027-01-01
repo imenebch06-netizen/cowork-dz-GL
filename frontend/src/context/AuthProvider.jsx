@@ -5,6 +5,7 @@ import {
   register as registerRequest,
 } from "../api/auth";
 import { setUnauthorizedHandler } from "../api/client";
+import { getErrorKind } from "../api/errors";
 import {
   clearSession,
   getStoredUser,
@@ -39,8 +40,11 @@ export default function AuthProvider({ children }) {
           setUser(me);
         }
       })
-      .catch(() => {
-        if (!cancelled) {
+      .catch((error) => {
+        if (cancelled) return;
+        // Un cold start / une coupure réseau ne doit pas déconnecter :
+        // on conserve l'utilisateur stocké et les pages affichent leur erreur.
+        if (getErrorKind(error) === "unauthorized") {
           clearSession();
           setUser(null);
         }

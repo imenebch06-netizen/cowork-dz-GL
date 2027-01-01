@@ -17,11 +17,11 @@ import { fetchExperiences } from "../api/experiences";
 import { annulerReservation, fetchMesReservations } from "../api/reservations";
 import ExperienceManager from "../components/profile/ExperienceManager";
 import ProfileForm from "../components/profile/ProfileForm";
-import Alert from "../components/ui/Alert";
 import Badge from "../components/ui/Badge";
 import Button, { ButtonLink } from "../components/ui/Button";
 import Card from "../components/ui/Card";
 import ConfirmModal from "../components/ui/ConfirmModal";
+import ErrorBanner from "../components/ui/ErrorBanner";
 import PageHeader from "../components/ui/PageHeader";
 import Spinner from "../components/ui/Spinner";
 import StatCard from "../components/ui/StatCard";
@@ -96,7 +96,7 @@ export default function MonEspacePage() {
           setError(null);
         }
       } catch (requestError) {
-        if (!cancelled) setError(getApiErrorMessage(requestError));
+        if (!cancelled) setError(requestError);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -189,18 +189,7 @@ export default function MonEspacePage() {
 
       {loading && <Spinner label="Chargement de votre espace…" />}
 
-      {!loading && error && (
-        <Alert variant="error" title="Impossible de charger votre espace">
-          {error}
-          <button
-            type="button"
-            onClick={recharger}
-            className="mt-2 block font-semibold underline underline-offset-4"
-          >
-            Réessayer
-          </button>
-        </Alert>
-      )}
+      {!loading && error && <ErrorBanner error={error} onRetry={recharger} />}
 
       {!loading && !error && (
         <>

@@ -14,10 +14,10 @@ import {
   refuserDemande,
 } from "../../api/demandes";
 import { getApiErrorMessage } from "../../api/errors";
-import Alert from "../../components/ui/Alert";
 import Badge from "../../components/ui/Badge";
 import Button, { ButtonLink } from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
+import ErrorBanner from "../../components/ui/ErrorBanner";
 import Input from "../../components/ui/Input";
 import PageHeader from "../../components/ui/PageHeader";
 import Spinner from "../../components/ui/Spinner";
@@ -58,7 +58,7 @@ export default function AdministrationPage() {
           setError(null);
         }
       } catch (requestError) {
-        if (!cancelled) setError(getApiErrorMessage(requestError));
+        if (!cancelled) setError(requestError);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -121,18 +121,7 @@ export default function AdministrationPage() {
 
       {loading && <Spinner label="Chargement du tableau de bord…" />}
 
-      {!loading && error && (
-        <Alert variant="error" title="Impossible de charger le tableau de bord">
-          {error}
-          <button
-            type="button"
-            onClick={recharger}
-            className="mt-2 block font-semibold underline underline-offset-4"
-          >
-            Réessayer
-          </button>
-        </Alert>
-      )}
+      {!loading && error && <ErrorBanner error={error} onRetry={recharger} />}
 
       {!loading && !error && stats && (
         <>
